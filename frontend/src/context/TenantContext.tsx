@@ -33,31 +33,25 @@ export function TenantProvider({ children }: Readonly<{ children: ReactNode }>) 
     }
   })
   const [slug, setSlug] = useState<string | null>(null)
-  const [loading, setLoading] = useState<boolean>(false)
+  const [loading] = useState<boolean>(false)
 
-  const refreshTenant = useCallback(async () => {
+  const refreshTenant = useCallback(() => {
     const org = getStoredOrganizations()[0]
-    if (!org) {
-      setTenant(null)
-      setSlug(null)
-      return
-    }
+    if (!org) return Promise.resolve()
 
-    try {
-      setLoading(true)
-      const detail = await getOrganizationByIdApi(String(org.id))
-      setTenant({
-        name: detail.name,
-        logo_url: resolveOrgLogoUrl(detail.logo),
-        primary_color: detail.primary_color ?? null,
-        accent_color: detail.accent_color ?? null,
+    return getOrganizationByIdApi(String(org.id))
+      .then((detail) => {
+        setTenant({
+          name: detail.name,
+          logo_url: resolveOrgLogoUrl(detail.logo),
+          primary_color: detail.primary_color ?? null,
+          accent_color: detail.accent_color ?? null,
+        })
+        setSlug(detail.slug ?? null)
       })
-      setSlug(detail.slug ?? null)
-    } catch {
-      // If the fetch fails, keep any initial stored values
-    } finally {
-      setLoading(false)
-    }
+      .catch(() => {
+        // If the fetch fails, keep any initial stored values
+      })
   }, [])
 
   useEffect(() => {

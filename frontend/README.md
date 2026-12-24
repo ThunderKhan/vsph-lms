@@ -25,8 +25,11 @@ Several features that exist in the full commercial product (a Super Admin portal
 
 ## Getting Started
 
+Requires Node `22.22.2` (see `.nvmrc` / `engines` in `package.json`).
+
 ```bash
-npm install
+nvm use
+npm ci
 cp .env.example .env    # fill in the values below
 npm run dev
 ```
@@ -40,6 +43,17 @@ npm run preview            # Preview a production build locally
 ```
 
 > **Important:** The build must pass after every change — `npm run build` runs a full TypeScript check before bundling.
+
+### Production Docker Image
+
+`Dockerfile` has three targets: `dev` (used by `docker-compose.yml` for hot reload), `build` (runs `npm run build`), and `production` (default final stage, serves `dist/` with nginx). Build and run the production image:
+
+```bash
+docker build -t lms-frontend --build-arg VITE_API_BASE_URL=https://api.example.com/api ./frontend
+docker run --rm -p 8080:80 lms-frontend
+```
+
+`nginx.conf` provides the SPA fallback, immutable caching for hashed `/assets/*`, `no-cache` for `index.html`, gzip, and basic security headers.
 
 ### Environment Variables
 

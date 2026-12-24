@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Pace Wisdom Solutions Pvt. Ltd.
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate, useParams } from "react-router-dom";
 import PageCard from "@/components/ui/PageCard";
@@ -37,7 +37,9 @@ export default function CourseDetail() {
   const navigate = useNavigate();
   const { courseId } = useParams();
   const [course, setCourse] = useState<ApiCourse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loadedCourseKey, setLoadedCourseKey] = useState<string | null>(null);
+  const courseKey = `${courseId ?? ""}`;
+  const loading = !!courseId && loadedCourseKey !== courseKey;
 
   const orgId = useMemo(() => {
     const id = getStoredOrganizations()[0]?.id;
@@ -84,58 +86,27 @@ export default function CourseDetail() {
     message: string;
     confirmText: string;
     cancelText: string;
+    resolve: ((value: boolean) => void) | null;
   }>({
     open: false,
     message: "",
     confirmText: "OK",
     cancelText: "Cancel",
+    resolve: null,
   });
-  const confirmResolveRef = useRef<null | ((value: boolean) => void)>(null);
-
   const requestConfirm = (
     message: string,
     confirmText = "OK",
     cancelText = "Cancel",
   ) => {
     return new Promise<boolean>((resolve) => {
-      confirmResolveRef.current = resolve;
-      setConfirmModal({ open: true, message, confirmText, cancelText });
+      setConfirmModal({ open: true, message, confirmText, cancelText, resolve });
     });
   };
 
   const handleConfirmClose = (value: boolean) => {
-    confirmResolveRef.current?.(value);
-    confirmResolveRef.current = null;
-    setConfirmModal((p) => ({ ...p, open: false }));
-  };
-
-  useEffect(() => {
-    if (!orgId || !courseId) return;
-    setLoading(true);
-    getCourseByIdApi(orgId, courseId)
-      .then(setCourse)
-      .catch((err) => {
-        showToast(
-          err instanceof Error ? err.message : "Failed to load course.",
-          "error",
-        );
-      })
-      .finally(() => setLoading(false));
-
-    void fetchModules();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orgId, courseId]);
-
-  const fetchModules = async () => {
-    if (!orgId || !courseId) return;
-    try {
-      const mods = await getCourseModulesApi(orgId, courseId);
-      setApiModules(mods);
-      // Load nodes for each module
-      mods.forEach((m) => fetchNodes(String(m.id)));
-    } catch {
-      setApiModules([]);
-    }
+    confirmModal.resolve?.(value);
+    setConfirmModal((p) => ({ ...p, open: false, resolve: null }));
   };
 
   /** Loads a module's chapters and items (nodes) together, since items render inside chapters. */
@@ -149,6 +120,42 @@ export default function CourseDetail() {
     setApiNodesByModule((p) => ({ ...p, [key]: nodes }));
     setApiChaptersByModule((p) => ({ ...p, [key]: chapters }));
   };
+
+  useEffect(() => {
+    if (!orgId || !courseId) return;
+    let active = true;
+    getCourseByIdApi(orgId, courseId)
+      .then((data) => {
+        if (active) setCourse(data);
+      })
+      .catch((err) => {
+        showToast(
+          err instanceof Error ? err.message : "Failed to load course.",
+          "error",
+        );
+      })
+      .finally(() => {
+        if (active) setLoadedCourseKey(courseKey);
+      });
+
+    const loadModules = async () => {
+      try {
+        const mods = await getCourseModulesApi(orgId, courseId);
+        if (!active) return;
+        setApiModules(mods);
+        mods.forEach((m) => {
+          void fetchNodes(String(m.id));
+        });
+      } catch {
+        if (active) setApiModules([]);
+      }
+    };
+    void loadModules();
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orgId, courseId]);
 
   const openAddPhase = (moduleId: string) => {
     setProgramForm({ title: "", description: "" });

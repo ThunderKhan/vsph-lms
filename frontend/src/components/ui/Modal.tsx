@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Pace Wisdom Solutions Pvt. Ltd.
 // SPDX-License-Identifier: Apache-2.0
 
+import { useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import { useFocusTrap } from '@/hooks/useFocusTrap'
 
 interface ModalProps {
   open: boolean
@@ -14,10 +16,14 @@ interface ModalProps {
 
 /** Renders modal to document.body for correct positioning. Centered overlay with scroll support. */
 export default function Modal({ open, onClose, children, maxWidth = 'max-w-md' }: ModalProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  useFocusTrap(dialogRef, open, onClose)
+
   if (!open) return null
 
   return createPortal(
     <dialog
+      ref={dialogRef}
       className="fixed inset-0 z-9999 w-full max-w-none overflow-y-auto py-8 bg-transparent"
       open
       aria-modal="true"

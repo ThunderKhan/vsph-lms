@@ -136,9 +136,9 @@ export default function QuizSection({
 
   const answersRevealed = hasRevealedAnswers(reviewQuizzes ?? []);
 
-  // Shuffle questions and options when quiz starts
-  useEffect(() => {
-    if (!started || !quiz) return;
+  // Shuffle questions and options and arm the timer when starting a quiz.
+  const beginQuiz = (index: number) => {
+    const active = quizzes[index] as TypedQuiz | undefined;
     const shuffle = <T,>(arr: T[]): T[] => {
       const a = [...arr];
       for (let i = a.length - 1; i > 0; i--) {
@@ -147,14 +147,20 @@ export default function QuizSection({
       }
       return a;
     };
-    const raw: QuizQuestion[] = quiz?.questions ?? [];
-    const shuffled = shuffle(raw).map((q) => ({
-      ...q,
-      options: shuffle(q.options || []),
-    }));
-    setShuffledQuestions(shuffled);
+    const raw: QuizQuestion[] = active?.questions ?? [];
+    setShuffledQuestions(
+      shuffle(raw).map((q) => ({
+        ...q,
+        options: shuffle(q.options || []),
+      })),
+    );
     setQIdx(0);
-  }, [started, quiz, attempt]);
+    const timerMinutes =
+      active?.quiz_timer_minutes ?? active?.timer_minutes ?? null;
+    setTimeLeft(
+      timerMinutes && timerMinutes > 0 ? timerMinutes * 60 : null,
+    );
+  };
   const isAnswered = (q: QuizQuestion) => {
     const a = answers[q.id];
     return Array.isArray(a) ? a.length > 0 : a !== undefined;
@@ -215,8 +221,6 @@ export default function QuizSection({
     if (!started || !quiz) return;
     const timerMinutes = quiz.quiz_timer_minutes ?? quiz.timer_minutes ?? null;
     if (!timerMinutes || timerMinutes <= 0) return;
-    const totalSeconds = timerMinutes * 60;
-    setTimeLeft(totalSeconds);
     timerRef.current = setInterval(() => {
       setTimeLeft((prev) => {
         if (prev === null) return null;
@@ -247,8 +251,8 @@ export default function QuizSection({
   const handleRetake = () => {
     setResult(null);
     setAnswers({});
-    setTimeLeft(null);
     setStarted(true);
+    beginQuiz(currentQuiz);
     setAttempt((a) => a + 1);
   };
 
@@ -399,7 +403,10 @@ export default function QuizSection({
         {!isDone && (
           <button
             type="button"
-            onClick={() => setStarted(true)}
+            onClick={() => {
+              setStarted(true);
+              beginQuiz(currentQuiz);
+            }}
             className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-xs font-semibold uppercase tracking-widest hover:bg-emerald-700 transition-all shrink-0"
           >
             Start
@@ -474,8 +481,10 @@ export default function QuizSection({
               type="button"
               disabled={!allAnswered}
               onClick={() => {
-                setCurrentQuiz((c) => c + 1);
+                const next = currentQuiz + 1;
+                setCurrentQuiz(next);
                 setAnswers({});
+                beginQuiz(next);
               }}
               className="px-6 py-2.5 bg-slate-900 text-white rounded-xl text-xs font-semibold uppercase tracking-widest hover:bg-brand-teal transition-all disabled:opacity-40"
             >

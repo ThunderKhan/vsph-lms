@@ -31,7 +31,7 @@ export default function InstituteAdminBatches() {
   }, [])
 
   const [batches, setBatches] = useState<ApiBatch[]>([])
-  const [loading, setLoading] = useState(false)
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [page, setPage] = useState(1)
@@ -45,15 +45,24 @@ export default function InstituteAdminBatches() {
 
   const { sorted: sortableBatches, sortKey, sortDir, handleSort } = useSortable(batches)
   const ordering = sortKey ? `${sortDir === 'desc' ? '-' : ''}${String(sortKey)}` : undefined
+  const requestKey = `${orgId}|${debouncedSearch}|${ordering ?? ''}|${fetchKey}`
+  const loading = !!orgId && loadedKey !== requestKey
 
   useEffect(() => {
     if (!orgId) return
-    setLoading(true)
+    let active = true
     getBatchesApi(orgId, debouncedSearch || undefined, ordering)
-      .then(data => setBatches(Array.isArray(data) ? data : []))
+      .then(data => {
+        if (active) setBatches(Array.isArray(data) ? data : [])
+      })
       .catch(err => showToast(err instanceof Error ? err.message : 'Failed to load batches.', 'error'))
-      .finally(() => setLoading(false))
-  }, [orgId, debouncedSearch, fetchKey, ordering])
+      .finally(() => {
+        if (active) setLoadedKey(requestKey)
+      })
+    return () => {
+      active = false
+    }
+  }, [orgId, debouncedSearch, fetchKey, ordering, requestKey])
 
   const refetch = () => setFetchKey(k => k + 1)
 

@@ -23,7 +23,7 @@ export default function InstituteAdminContent() {
   const [courses, setCourses] = useState<ApiCourse[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
-  const [loading, setLoading] = useState(false)
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
   const [courseToDelete, setCourseToDelete] = useState<ApiCourse | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
@@ -40,21 +40,30 @@ export default function InstituteAdminContent() {
   const { sorted: sortedCourses, sortKey, sortDir, handleSort } = useSortable(courses)
   const orderingPrefix = sortDir === 'desc' ? '-' : ''
   const ordering = sortKey ? `${orderingPrefix}${String(sortKey)}` : undefined
+  const requestKey = `${orgId}|${page}|${debouncedSearch}|${ordering ?? ''}|${statusFilter}|${showArchived}`
+  const loading = !!orgId && loadedKey !== requestKey
 
   const handleSearchChange = (value: string) => {
     setSearch(value)
     if (debounceTimer.current) clearTimeout(debounceTimer.current)
-    debounceTimer.current = setTimeout(() => setDebouncedSearch(value), 400)
+    debounceTimer.current = setTimeout(() => {
+      setDebouncedSearch(value)
+      setPage(1)
+    }, 400)
   }
 
-  useEffect(() => { setPage(1) }, [debouncedSearch, statusFilter, showArchived, ordering])
+  const handleCourseSort = (key: string) => {
+    handleSort(key as Parameters<typeof handleSort>[0])
+    setPage(1)
+  }
 
   useEffect(() => {
     if (!orgId) return
-    setLoading(true)
+    let active = true
     const apiStatus = showArchived ? 'Archived' : (statusFilter || undefined)
     getCoursesPaginatedApi(orgId, page, debouncedSearch || undefined, ordering, apiStatus)
       .then((data) => {
+        if (!active) return
         const filtered = showArchived
           ? data.results
           : data.results.filter((c) => c.status !== 'Archived')
@@ -62,8 +71,13 @@ export default function InstituteAdminContent() {
         setTotal(data.count)
       })
       .catch((err) => showToast(err instanceof Error ? err.message : 'Failed to load courses.', 'error'))
-      .finally(() => setLoading(false))
-  }, [orgId, page, debouncedSearch, ordering, statusFilter, showArchived])
+      .finally(() => {
+        if (active) setLoadedKey(requestKey)
+      })
+    return () => {
+      active = false
+    }
+  }, [orgId, page, debouncedSearch, ordering, statusFilter, showArchived, requestKey])
 
   return (
     <div className="w-full max-w-6xl mx-auto animate-fade-in space-y-6">
@@ -93,7 +107,7 @@ export default function InstituteAdminContent() {
           {!showArchived && (
             <Dropdown
               value={statusFilter}
-              onChange={setStatusFilter}
+              onChange={(v) => { setStatusFilter(v); setPage(1) }}
               options={[
                 { value: '', label: 'All Active' },
                 { value: 'Draft', label: 'Draft' },
@@ -103,7 +117,7 @@ export default function InstituteAdminContent() {
           )}
           <button
             type="button"
-            onClick={() => { setShowArchived((v) => !v); setStatusFilter('') }}
+            onClick={() => { setShowArchived((v) => !v); setStatusFilter(''); setPage(1) }}
             className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold border transition-all cursor-pointer ${
               showArchived
                 ? 'bg-slate-700 border-slate-700 text-white'
@@ -120,9 +134,9 @@ export default function InstituteAdminContent() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50/80">
-                <SortableHeader label="Course Name" sortKey="title" activeSortKey={sortKey as string | null} sortDir={sortDir} onSort={handleSort as (k: string) => void} />
-                <SortableHeader label="Status" sortKey="status" activeSortKey={sortKey as string | null} sortDir={sortDir} onSort={handleSort as (k: string) => void} />
-                <SortableHeader label="Created" sortKey="created_at" activeSortKey={sortKey as string | null} sortDir={sortDir} onSort={handleSort as (k: string) => void} />
+                <SortableHeader label="Course Name" sortKey="title" activeSortKey={sortKey as string | null} sortDir={sortDir} onSort={handleCourseSort} />
+                <SortableHeader label="Status" sortKey="status" activeSortKey={sortKey as string | null} sortDir={sortDir} onSort={handleCourseSort} />
+                <SortableHeader label="Created" sortKey="created_at" activeSortKey={sortKey as string | null} sortDir={sortDir} onSort={handleCourseSort} />
                 <th className="text-left py-3 px-4 font-semibold text-slate-700">Actions</th>
               </tr>
             </thead>

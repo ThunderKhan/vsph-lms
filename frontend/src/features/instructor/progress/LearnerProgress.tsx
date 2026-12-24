@@ -19,8 +19,15 @@ import { showToast } from '@/lib/toastApi'
 
 const LP_SORT_FIELDS = new Set(['learner_name', 'completion_percentage', 'last_activity'])
 
+function getOrdering(sortKey: string | null, sortDir: 'asc' | 'desc'): string {
+  if (sortKey && LP_SORT_FIELDS.has(sortKey)) {
+    return `${sortDir === 'desc' ? '-' : ''}${sortKey}`
+  }
+  return '-last_activity'
+}
+
 export default function LearnerProgress() {
-  const [loading, setLoading] = useState(true)
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
   const [progress, setProgress] = useState<ApiLearnerProgress[]>([])
   const [courses, setCourses] = useState<ApiCourse[]>([])
   const [filterCourse, setFilterCourse] = useState('')
@@ -32,13 +39,8 @@ export default function LearnerProgress() {
 
   const orgId = getStoredOrganizations()?.[0]?.id
   const teacherId = getStoredUser()?.id
-
-  const getOrdering = () => {
-    if (sortKey && LP_SORT_FIELDS.has(sortKey)) {
-      return `${sortDir === 'desc' ? '-' : ''}${sortKey}`
-    }
-    return '-last_activity'
-  }
+  const requestKey = `${orgId ?? ''}|${teacherId ?? ''}|${sortKey ?? ''}|${sortDir}`
+  const loading = !!orgId && loadedKey !== requestKey
 
   const handleSort = (key: string) => {
     if (!LP_SORT_FIELDS.has(key)) return
@@ -50,23 +52,21 @@ export default function LearnerProgress() {
     }
   }
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(() => {
     if (!orgId) return
-    setLoading(true)
-    try {
-      const [progressData, coursesData] = await Promise.all([
-        getLearnerProgressPaginatedApi(String(orgId), teacherId ?? undefined, getOrdering()),
-        getPublishedCoursesApi(String(orgId))
-      ])
-      setProgress(progressData.results)
-      setCourses(coursesData)
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to fetch student progress.', 'error')
-    } finally {
-      setLoading(false)
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orgId, teacherId, sortKey, sortDir])
+    Promise.all([
+      getLearnerProgressPaginatedApi(String(orgId), teacherId ?? undefined, getOrdering(sortKey, sortDir)),
+      getPublishedCoursesApi(String(orgId))
+    ])
+      .then(([progressData, coursesData]) => {
+        setProgress(progressData.results)
+        setCourses(coursesData)
+      })
+      .catch((err) => {
+        showToast(err instanceof Error ? err.message : 'Failed to fetch student progress.', 'error')
+      })
+      .finally(() => setLoadedKey(requestKey))
+  }, [orgId, teacherId, sortKey, sortDir, requestKey])
 
   useEffect(() => {
     fetchData()
@@ -98,7 +98,7 @@ export default function LearnerProgress() {
       const blob = await exportAllLearnerProgressApi(String(orgId), {
         teacherId: String(teacherId),
         courseId: filterCourse || undefined,
-        ordering: getOrdering(),
+        ordering: getOrdering(sortKey, sortDir),
         search: filterLearner.trim() || undefined,
       })
       saveBlob(blob, `learner-progress-${new Date().toISOString().slice(0, 10)}.xlsx`)

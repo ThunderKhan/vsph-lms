@@ -3,6 +3,7 @@
 
 import { useRef, useEffect, useCallback } from 'react'
 import { Download, Printer, X } from 'lucide-react'
+import { useFocusTrap } from '@/hooks/useFocusTrap'
 import {
   type ApiCertificate,
   getCertificateDownloadUrl,
@@ -33,6 +34,8 @@ export function CertificateModal({
   autoDownload = false,
 }: CertificateModalProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null)
+  const cardRef = useRef<HTMLDivElement>(null)
+  useFocusTrap(cardRef, open && !!certificate, onClose)
 
   const studentName =
     certificate?.student?.full_name ||
@@ -154,11 +157,17 @@ export function CertificateModal({
       id="printable-certificate-container"
       className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex justify-center items-start p-3 sm:p-6 py-6 sm:py-8 print:p-0 print:bg-transparent print:static"
     >
-      <div className="relative w-full max-w-3xl sm:max-w-4xl my-auto bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-200 print:shadow-none print:border-none print:max-w-none print:rounded-none">
+      <div
+        ref={cardRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="certificate-modal-title"
+        className="relative w-full max-w-3xl sm:max-w-4xl my-auto bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-200 print:shadow-none print:border-none print:max-w-none print:rounded-none"
+      >
         {/* Modal Toolbar (sticky and always visible) */}
         <div className="sticky top-0 z-30 flex items-center justify-between px-5 sm:px-6 py-3.5 bg-white border-b border-slate-100 print:hidden shadow-xs">
           <div className="space-y-0.5">
-            <h3 className="font-bold text-slate-800 text-sm md:text-base">
+            <h3 id="certificate-modal-title" className="font-bold text-slate-800 text-sm md:text-base">
               Certificate of Achievement
             </h3>
             <p className="text-xs font-mono text-slate-400">

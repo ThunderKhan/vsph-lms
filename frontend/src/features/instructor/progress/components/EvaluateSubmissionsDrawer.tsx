@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Pace Wisdom Solutions Pvt. Ltd.
 // SPDX-License-Identifier: Apache-2.0
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ClipboardCheck, Loader2, Search } from 'lucide-react'
 import Dropdown from '@/components/ui/Dropdown'
 import SegmentedControl from '@/components/ui/SegmentedControl'
@@ -63,39 +63,40 @@ export default function EvaluateSubmissionsDrawer({
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [search, setSearch] = useState('')
   const [allItems, setAllItems] = useState<TaggedEvaluation[]>([])
-  const [loading, setLoading] = useState(false)
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
   const [expandedId, setExpandedId] = useState<number | null>(null)
+  const requestKey = `${open}|${orgId}|${studentId}|${courseId}|${type}|${reloadKey}`
+  const loading = open && !!orgId && !!studentId && loadedKey !== requestKey
 
   // Fetches both statuses up front so switching the status filter or typing a
   // search query afterwards is a pure UI-level filter — no refetch per keystroke/click.
-  const fetchEvaluations = useCallback(async () => {
+  useEffect(() => {
     if (!open || !orgId || !studentId) return
-    setLoading(true)
-    try {
-      const [pending, completed] = await Promise.all([
-        getPendingEvaluationsApi(orgId, { type, status: 'pending', student_id: studentId, course_id: courseId }),
-        getPendingEvaluationsApi(orgId, { type, status: 'completed', student_id: studentId, course_id: courseId }),
-      ])
-      setAllItems([
-        ...pending.results.map((item) => ({ ...item, _status: 'pending' as const })),
-        ...completed.results.map((item) => ({ ...item, _status: 'completed' as const })),
-      ])
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to load submissions.', 'error')
-      setAllItems([])
-    } finally {
-      setLoading(false)
+    let cancelled = false
+    Promise.all([
+      getPendingEvaluationsApi(orgId, { type, status: 'pending', student_id: studentId, course_id: courseId }),
+      getPendingEvaluationsApi(orgId, { type, status: 'completed', student_id: studentId, course_id: courseId }),
+    ])
+      .then(([pending, completed]) => {
+        if (cancelled) return
+        setAllItems([
+          ...pending.results.map((item) => ({ ...item, _status: 'pending' as const })),
+          ...completed.results.map((item) => ({ ...item, _status: 'completed' as const })),
+        ])
+      })
+      .catch((err) => {
+        if (cancelled) return
+        showToast(err instanceof Error ? err.message : 'Failed to load submissions.', 'error')
+        setAllItems([])
+      })
+      .finally(() => {
+        if (!cancelled) setLoadedKey(requestKey)
+      })
+    return () => {
+      cancelled = true
     }
-  }, [open, orgId, studentId, courseId, type])
-
-  useEffect(() => {
-    fetchEvaluations()
-  }, [fetchEvaluations])
-
-  useEffect(() => {
-    setExpandedId(null)
-    setSearch('')
-  }, [type])
+  }, [open, orgId, studentId, courseId, type, requestKey])
 
   const items = useMemo(() => {
     let list: TaggedEvaluation[] = statusFilter === 'all'
@@ -117,7 +118,7 @@ export default function EvaluateSubmissionsDrawer({
       await reviewTaskSubmissionApi(orgId, submissionId, { decision, ...values })
       showToast(`Submission ${decision.toLowerCase()} successfully.`, 'success')
       setExpandedId(null)
-      await fetchEvaluations()
+      setReloadKey((k) => k + 1)
       return true
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to submit review.', 'error')
@@ -148,7 +149,11 @@ export default function EvaluateSubmissionsDrawer({
             label="Submission type"
             value={type}
             options={TYPE_OPTIONS}
-            onChange={setType}
+            onChange={(value) => {
+              setType(value)
+              setExpandedId(null)
+              setSearch('')
+            }}
           />
           <div className="flex flex-col gap-2 sm:flex-row">
             <Dropdown

@@ -186,10 +186,8 @@ export function ProgramInner({
   }
 
   // Sortable local copy of apiChildNodes — updated on drag-end.
-  const [sortedNodes, setSortedNodes] = useState<ApiModuleNode[]>(apiChildNodes)
-  useEffect(() => {
-    setSortedNodes(apiChildNodes)
-  }, [apiChildNodes])
+  const [nodeOrder, setNodeOrder] = useState<{ source: ApiModuleNode[]; nodes: ApiModuleNode[] } | null>(null)
+  const sortedNodes = nodeOrder?.source === apiChildNodes ? nodeOrder.nodes : apiChildNodes
 
   const dndSensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
 
@@ -214,7 +212,7 @@ export function ProgramInner({
     if (oldIndex === -1 || newIndex === -1) return
 
     const reordered = arrayMove(sortedNodes, oldIndex, newIndex)
-    setSortedNodes(reordered) // optimistic update
+    setNodeOrder({ source: apiChildNodes, nodes: reordered }) // optimistic update
 
     const original = sortedNodes
     const nodeIds = reordered.map((n) => n.id)
@@ -229,7 +227,7 @@ export function ProgramInner({
       apiCurriculum.refresh()
     } catch {
       showToast('Failed to save new order. Please try again.', 'error')
-      setSortedNodes(original) // rollback
+      setNodeOrder({ source: apiChildNodes, nodes: original }) // rollback
     }
   }
 

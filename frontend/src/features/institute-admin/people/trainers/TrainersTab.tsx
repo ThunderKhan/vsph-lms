@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Pace Wisdom Solutions Pvt. Ltd.
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react'
 import ConfirmationModal from '@/components/ui/ConfirmationModal'
 import TablePagination from '@/components/ui/TablePagination'
 import Dropdown from '@/components/ui/Dropdown'
@@ -45,15 +45,17 @@ export default function TrainersTab() {
   }, [])
 
   const [staff, setStaff] = useState<TrainerRow[]>([])
-  const [staffLoading, setStaffLoading] = useState(false)
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
   const [roleFilter, setRoleFilter] = useState<'all' | 'teacher' | 'org_admin'>('all')
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [page, setPage] = useState(1)
   const searchDebounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const requestKey = `${orgId}|${roleFilter}|${debouncedSearch}`
+  const staffLoading = !!orgId && loadedKey !== requestKey
 
   const [batches, setBatches] = useState<BatchOption[]>([])
-  const [metaLoading, setMetaLoading] = useState(false)
+  const [metaLoadedKey, setMetaLoadedKey] = useState<string | null>(null)
 
   // Create / edit form
   const [showFormModal, setShowFormModal] = useState(false)
@@ -74,46 +76,47 @@ export default function TrainersTab() {
   // Delete confirmation
   const [deleteTarget, setDeleteTarget] = useState<TrainerRow | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
+  const metaKey = `${showFormModal}|${showBulkModal}|${orgId}`
+  const metaLoading = (showFormModal || showBulkModal) && !!orgId && metaLoadedKey !== metaKey
 
   const { sorted, sortKey, sortDir, handleSort } = useSortable(staff)
 
-  const fetchStaff = async () => {
-    if (!orgId) return
-    setStaffLoading(true)
-    try {
-      const data = await getStaffApi(orgId, roleFilter === 'all' ? undefined : roleFilter, debouncedSearch || undefined)
-      setStaff(
-        (Array.isArray(data) ? data : []).map((s) => ({
-          id: String(s.id),
-          userUuid: s.user_detail?.id ?? '',
-          firstName: s.user_detail?.first_name ?? '',
-          lastName: s.user_detail?.last_name ?? '',
-          email: s.user_detail?.email ?? '',
-          role: s.role_detail?.name ?? '',
-          status: (s.is_active ?? s.user_detail?.is_active) ? 'active' : 'inactive',
-          userStatus: s.user_detail?.status ?? '',
-          assignedCourseTitles: (s.assigned_courses_detail ?? []).map((c) => c.title),
-        })),
-      )
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to load trainers.', 'error')
-    } finally {
-      setStaffLoading(false)
-    }
-  }
+  const fetchStaff = useCallback(() => {
+    if (!orgId) return Promise.resolve()
+    return getStaffApi(orgId, roleFilter === 'all' ? undefined : roleFilter, debouncedSearch || undefined)
+      .then((data) => {
+        setStaff(
+          (Array.isArray(data) ? data : []).map((s) => ({
+            id: String(s.id),
+            userUuid: s.user_detail?.id ?? '',
+            firstName: s.user_detail?.first_name ?? '',
+            lastName: s.user_detail?.last_name ?? '',
+            email: s.user_detail?.email ?? '',
+            role: s.role_detail?.name ?? '',
+            status: (s.is_active ?? s.user_detail?.is_active) ? 'active' : 'inactive',
+            userStatus: s.user_detail?.status ?? '',
+            assignedCourseTitles: (s.assigned_courses_detail ?? []).map((c) => c.title),
+          })),
+        )
+      })
+      .catch((err) => {
+        showToast(err instanceof Error ? err.message : 'Failed to load trainers.', 'error')
+      })
+      .finally(() => setLoadedKey(requestKey))
+  }, [orgId, roleFilter, debouncedSearch, requestKey])
 
   useEffect(() => {
     fetchStaff()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orgId, roleFilter, debouncedSearch])
+  }, [fetchStaff])
 
   // Load batches (with their courses) whenever a modal that needs them opens.
   useEffect(() => {
     if (!showFormModal && !showBulkModal) return
     if (!orgId) return
-    setMetaLoading(true)
+    let active = true
     getBatchesApi(orgId)
       .then((b) => {
+        if (!active) return
         setBatches(
           (Array.isArray(b) ? b : []).map((x) => ({
             id: String(x.id),
@@ -123,8 +126,13 @@ export default function TrainersTab() {
         )
       })
       .catch(() => showToast('Failed to load batches.', 'error'))
-      .finally(() => setMetaLoading(false))
-  }, [showFormModal, showBulkModal, orgId])
+      .finally(() => {
+        if (active) setMetaLoadedKey(metaKey)
+      })
+    return () => {
+      active = false
+    }
+  }, [showFormModal, showBulkModal, orgId, metaKey])
 
   const handleSearchChange = (value: string) => {
     setSearch(value)

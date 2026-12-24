@@ -3,7 +3,10 @@
 
 import '@testing-library/jest-dom/vitest'
 import { vi, afterEach } from 'vitest'
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
+
+// Heavy pages can take several seconds to settle in jsdom under parallel CI load.
+configure({ asyncUtilTimeout: 10000 })
 
 afterEach(() => cleanup())
 
