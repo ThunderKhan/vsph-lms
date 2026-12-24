@@ -17,6 +17,18 @@ import { showToast } from '@/lib/toastApi'
 
 type Evaluation = ApiAssessmentEvaluation | ApiQuizEvaluation
 
+const isAssessment = (item: Evaluation): item is ApiAssessmentEvaluation =>
+  'task_title' in item
+
+const getStatus = (item: Evaluation): string =>
+  isAssessment(item)
+    ? item.status ?? 'Pending'
+    : item.passed == null
+      ? 'Pending'
+      : item.passed
+        ? 'Passed'
+        : 'Failed'
+
 export default function Assessments() {
   const orgId = getStoredOrganizations()?.[0]?.id
   const teacherId = getStoredUser()?.id
@@ -80,12 +92,9 @@ export default function Assessments() {
 
   const pendingCount = useMemo(
     () =>
-      evaluations.filter((e) => (e.status ?? 'Pending').toLowerCase() === 'pending').length,
+      evaluations.filter((e) => getStatus(e).toLowerCase() === 'pending').length,
     [evaluations],
   )
-
-  const isAssessment = (item: Evaluation): item is ApiAssessmentEvaluation =>
-    'task_title' in item
 
   const handleGrade = (item: Evaluation) => {
     setEvaluating(item)
@@ -215,10 +224,7 @@ export default function Assessments() {
               <tbody>
                 {evaluations.map((item) => {
                   const title = isAssessment(item) ? item.task_title : item.quiz_name
-                  const status = (
-                    item.status ??
-                    (item.passed != null ? (item.passed ? 'Passed' : 'Failed') : 'Pending')
-                  ).toString()
+                  const status = getStatus(item)
                   const isPending =
                     status.toLowerCase() === 'pending' || status.toLowerCase() === 'failed'
                   return (
@@ -248,11 +254,13 @@ export default function Assessments() {
                         </span>
                       </td>
                       <td className="py-3 px-4 text-right text-slate-600">
-                        {isAssessment(item) && item.awarded_score != null
-                          ? `${item.awarded_score} / 100`
+                        {isAssessment(item)
+                          ? item.awarded_score != null
+                            ? `${item.awarded_score} / 100`
+                            : '—'
                           : item.score != null
-                          ? `${item.score}%`
-                          : '—'}
+                            ? `${item.score}%`
+                            : '—'}
                       </td>
                       <td className="py-3 px-4 text-right text-slate-500 text-xs whitespace-nowrap">
                         {new Date(item.submitted_at).toLocaleString()}
