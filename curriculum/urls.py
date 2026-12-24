@@ -28,6 +28,8 @@ from .views import (
     TeacherTaskReviewAPIView,
     StudentTaskResultAPIView,
     StudentPersonalProgressAPIView,
+    DiscussionListCreateAPIView,
+    DiscussionReplyCreateAPIView,
 )
 
 urlpatterns = [
@@ -46,6 +48,8 @@ urlpatterns = [
 
     # ── STUDENT CONSUMPTION ───────────────────────────────────────────────────
     path('organizations/<int:org_id>/courses/<int:course_id>/roadmap/', RoadmapRetrieveAPIView.as_view(), name='course-roadmap'),
+    path('organizations/<int:org_id>/courses/<int:course_id>/discussions/', DiscussionListCreateAPIView.as_view(), name='discussion-list-create'),
+    path('organizations/<int:org_id>/courses/<int:course_id>/discussions/<int:thread_id>/replies/', DiscussionReplyCreateAPIView.as_view(), name='discussion-reply-create'),
     path('organizations/<int:org_id>/pending-evaluations/', PendingEvaluationsAPIView.as_view(), name='pending-evaluations'),
     path('nodes/<int:node_id>/complete/', CompleteNodeAPIView.as_view(), name='node-complete'),
     path('nodes/<int:node_id>/submit/', AssignmentSubmissionAPIView.as_view(), name='assignment-submission'),

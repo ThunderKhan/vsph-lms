@@ -3,7 +3,7 @@
 
 import { useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
-import { getStoredOrganizations } from '@/lib/auth'
+import { getStoredOrganizations, getStoredUser } from '@/lib/auth'
 import { getOrganizationByIdApi } from '@/lib/api/organizations'
 import { applyTheme, resetTheme } from '@/lib/theme'
 
@@ -24,6 +24,11 @@ export default function ThemeManager() {
   useEffect(() => {
     let cancelled = false
     const org = getStoredOrganizations()[0]
+
+    if (getStoredUser()?.role === 'superadmin') {
+      resetTheme()
+      return
+    }
 
     if (!org) {
       resetTheme()

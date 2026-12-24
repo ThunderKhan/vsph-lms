@@ -39,6 +39,8 @@ class Organization(SoftDeleteMixin):
     # Branding Configuration
     logo = models.ImageField(upload_to=organization_directory_path, blank=True, null=True, max_length=500, help_text="Upload PNG/JPG <=2MB")
     custom_subdomain = models.CharField(max_length=255, unique=False, blank=True, default='')
+    primary_color = models.CharField(max_length=7, blank=True, default='')
+    accent_color = models.CharField(max_length=7, blank=True, default='')
     
     # Status & Tracking
     is_active = models.BooleanField(default=True)
@@ -230,3 +232,26 @@ class BatchStudent(SoftDeleteMixin):
 
     def __str__(self):
         return f"{self.student.email} in {self.batch.name}"
+
+
+class AuditLog(models.Model):
+    """Immutable record of an authenticated mutating API request."""
+    organization = models.ForeignKey(
+        Organization, on_delete=models.CASCADE, related_name="audit_logs", null=True, blank=True
+    )
+    user = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name="audit_logs"
+    )
+    user_email = models.CharField(max_length=254, blank=True, default="")
+    action = models.CharField(max_length=50)
+    method = models.CharField(max_length=10)
+    path = models.CharField(max_length=500)
+    status_code = models.PositiveIntegerField(default=0)
+    ip_address = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self):
+        return f"{self.method} {self.path} by {self.user_email}"

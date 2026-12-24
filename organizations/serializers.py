@@ -1,8 +1,11 @@
 # SPDX-FileCopyrightText: 2026 Pace Wisdom Solutions Pvt. Ltd.
 # SPDX-License-Identifier: Apache-2.0
 
+import re
+
+from django.utils.text import slugify
 from rest_framework import serializers
-from .models import Organization, OrganizationMember, Batch, BatchStudent
+from .models import Organization, OrganizationMember, Batch, BatchStudent, AuditLog
 from accounts.models import User
 from accounts.views import _send_invite_link
 from .accounts import can_edit_shared_account, can_reinvite
@@ -18,6 +21,10 @@ USER_STATUS_HELP_TEXT = "User account status (pending, reinvited, active, inacti
 class OrganizationSerializer(serializers.ModelSerializer):
     logo = serializers.ImageField(required=False, allow_null=True)
     org_admin_email = serializers.EmailField(write_only=True, required=False, validators=[validate_non_dummy_email])
+    org_admin_password = serializers.CharField(
+        write_only=True, required=False, allow_blank=True, min_length=8,
+        trim_whitespace=False, style={"input_type": "password"},
+    )
     
     # Read-only calculated fields for the frontend tables and details view
     employee_count = serializers.SerializerMethodField(read_only=True)
@@ -31,9 +38,9 @@ class OrganizationSerializer(serializers.ModelSerializer):
             "id", "name", "code", "slug", "industry", 
             "hq_city", "hq_state", "hq_country", 
             "contact_email", "contact_phone", "default_training_template",
-            "logo", "custom_subdomain", 
+            "logo", "custom_subdomain", "primary_color", "accent_color",
             "is_active", "created_at", "last_active_date",
-            "org_admin_email", "employee_count", "active_courses", 
+            "org_admin_email", "org_admin_password", "employee_count", "active_courses", 
             "compliance_rate", "storage_used"
         ]
         
@@ -60,8 +67,40 @@ class OrganizationSerializer(serializers.ModelSerializer):
         # Placeholder for frontend UI
         return "0 MB"
 
+    def _validate_color(self, value):
+        value = (value or "").strip()
+        if value and not re.fullmatch(r"#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})", value):
+            raise serializers.ValidationError("Enter a valid hex colour (e.g. #2f78bd).")
+        return value
+
+    def validate_primary_color(self, value):
+        return self._validate_color(value)
+
+    def validate_accent_color(self, value):
+        return self._validate_color(value)
+
+    def validate(self, attrs):
+        name = attrs.get("name", getattr(self.instance, "name", ""))
+        slug = (getattr(self.instance, "slug", "") or slugify(name)) if self.instance else slugify(name)
+        if slug:
+            qs = Organization.objects.filter(slug=slug).exclude(pk=getattr(self.instance, "pk", None))
+            if qs.exists():
+                raise serializers.ValidationError({"name": "An organization with this name already exists."})
+        for field in ("code", "custom_subdomain"):
+            value = attrs.get(field, getattr(self.instance, field, ""))
+            if value:
+                qs = Organization.objects.filter(**{field: value}).exclude(pk=getattr(self.instance, "pk", None))
+                if qs.exists():
+                    raise serializers.ValidationError({field: f"An organization with this {field.replace('_', ' ')} already exists."})
+        if attrs.get("org_admin_password") and not attrs.get("org_admin_email"):
+            raise serializers.ValidationError(
+                {"org_admin_password": "Organization admin email is required when setting a password."}
+            )
+        return attrs
+
     def create(self, validated_data):
         org_admin_email = validated_data.pop("org_admin_email", None)
+        org_admin_password = validated_data.pop("org_admin_password", "")
         org = super().create(validated_data)
 
         if org_admin_email:
@@ -77,7 +116,13 @@ class OrganizationSerializer(serializers.ModelSerializer):
             )
 
             if created or not user.is_active:
-                _send_invite_link(user.email, organization=org)
+                if org_admin_password:
+                    user.set_password(org_admin_password)
+                    user.is_active = True
+                    user.status = User.STATUS_ACTIVE
+                    user.save(update_fields=["password", "is_active", "status"])
+                else:
+                    _send_invite_link(user.email, organization=org)
 
             role, _ = Role.objects.get_or_create(
                 name="org_admin", defaults={"description": "Organization Admin"}
@@ -915,5 +960,20 @@ class OrganizationStudentCreateSerializer(serializers.Serializer):
             if OrganizationMember.objects.filter(organization_id=org_id, user__email=value, is_deleted=False).exists():
                 raise serializers.ValidationError("A member with this email already exists in the organization.")
         return value
+
+
+class AuditLogSerializer(serializers.ModelSerializer):
+    organization_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = AuditLog
+        fields = [
+            'id', 'organization', 'organization_name', 'user_email', 'action', 'method', 'path',
+            'status_code', 'ip_address', 'created_at',
+        ]
+        read_only_fields = fields
+
+    def get_organization_name(self, obj):
+        return obj.organization.name if obj.organization else "Platform"
 
 

@@ -4,6 +4,7 @@
 import { getStoredUser, type UserRole } from './auth'
 
 export const ROLE_PATHS: Record<UserRole, string> = {
+  superadmin: '/super-admin',
   institute_admin: '/org-admin',
   trainer: '/trainer',
   student: '/student',

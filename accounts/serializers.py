@@ -73,6 +73,9 @@ class UserSerializer(serializers.ModelSerializer):
                 org_map[org_id] = {
                     "org_id": org_id,
                     "name": m.organization.name,
+                    "logo": m.organization.logo.url if getattr(m.organization, "logo", None) else None,
+                    "primary_color": m.organization.primary_color,
+                    "accent_color": m.organization.accent_color,
                     "roles": set()
                 }
             for r in m.roles.all():
@@ -91,6 +94,9 @@ class UserSerializer(serializers.ModelSerializer):
                 org_map[org.id] = {
                     "org_id": org.id,
                     "name": org.name,
+                    "logo": org.logo.url if getattr(org, "logo", None) else None,
+                    "primary_color": org.primary_color,
+                    "accent_color": org.accent_color,
                     "roles": {"superadmin"}
                 }
         else:
@@ -116,6 +122,9 @@ class UserSerializer(serializers.ModelSerializer):
             {
                 "org_id": org["org_id"],
                 "name": org["name"],
+                "logo": org["logo"],
+                "primary_color": org["primary_color"],
+                "accent_color": org["accent_color"],
                 "role": min(org["roles"]) if org["roles"] else None,
                 "roles": sorted(org["roles"]),
             }
@@ -215,6 +224,14 @@ class UserInviteSerializer(serializers.ModelSerializer):
         user._assigned_role = role
         user._assigned_organization_id = organization_id
         return user
+
+
+class UserBulkUploadSerializer(serializers.Serializer):
+    """Write serializer for superadmin bulk user invites from a file."""
+
+    file = serializers.FileField()
+    role_id = serializers.IntegerField(write_only=True)
+    organization_id = serializers.IntegerField(write_only=True)
 
 
 class UserUpdateSerializer(serializers.ModelSerializer):

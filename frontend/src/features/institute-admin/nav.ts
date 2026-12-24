@@ -13,6 +13,10 @@ const TITLE_MAP: Record<string, string> = {
   // Live route prefix is /org-admin (see ROLE_PATHS); the /institute-admin keys
   // above predate that rename and no longer match any real pathname.
   '/org-admin/course-progress': 'Course Progress & Review',
+  '/org-admin/academic-setup': 'Training Structure',
+  '/org-admin/reporting': 'Reporting',
+  '/org-admin/audit-logs': 'Audit Logs',
+  '/org-admin/account-settings': 'Account Settings',
   '/institute-admin/academic-setup': 'Training Structure',
   '/institute-admin/assessment': 'Assessments & Certification',
   '/institute-admin/interview': 'Interview',

@@ -14,14 +14,14 @@ const MAIN_NAV: SidebarNavItem[] = [
   { to: '/users',                label: 'Manage Users',                 icon: Users },
   { to: '/content',              label: 'Courses & Content',            icon: BookOpen },
   { to: '/course-progress',      label: 'Course Progress & Review',     icon: ClipboardCheck },
-  { to: '/academic-setup',       label: 'Training Structure',           icon: GraduationCap, disabled: true },
-  { to: '/reporting',            label: 'Reporting',                    icon: BarChart3,     disabled: true },
-  { to: '/audit-logs',           label: 'Audit Logs',                   icon: History,       disabled: true },
+  { to: '/academic-setup',       label: 'Training Structure',           icon: GraduationCap },
+  { to: '/reporting',            label: 'Reporting',                    icon: BarChart3 },
+  { to: '/audit-logs',           label: 'Audit Logs',                   icon: History },
 ]
 
 const SETTINGS_NAV: SidebarNavItem[] = [
   { to: '/profile',           label: 'Profile',           icon: User },
-  { to: '/account-settings',  label: 'Account Settings',  icon: Settings, disabled: true },
+  { to: '/account-settings',  label: 'Account Settings',  icon: Settings },
 ]
 
 interface InstituteAdminSidebarProps {

@@ -8,8 +8,10 @@ describe('mapBackendRolesToAppRoles', () => {
   it('maps backend vocabulary onto app roles', () => {
     expect(mapBackendRolesToAppRoles(['teacher']).roles).toEqual(['trainer'])
     expect(mapBackendRolesToAppRoles(['org_admin']).roles).toEqual(['institute_admin'])
-    // 'superadmin' is not part of the open-source role vocabulary — falls back to student.
-    expect(mapBackendRolesToAppRoles(['superadmin']).roles).toEqual(['student'])
+    expect(mapBackendRolesToAppRoles(['superadmin'])).toEqual({
+      roles: ['superadmin'],
+      defaultRole: 'superadmin',
+    })
   })
 
   it('dedupes and keeps every distinct role', () => {
@@ -17,10 +19,11 @@ describe('mapBackendRolesToAppRoles', () => {
     expect(roles).toEqual(['trainer', 'student'])
   })
 
-  it('picks the default role by precedence institute_admin > trainer > student', () => {
+  it('picks the default role by precedence superadmin > institute_admin > trainer > student', () => {
     expect(mapBackendRolesToAppRoles(['student', 'teacher']).defaultRole).toBe('trainer')
     expect(mapBackendRolesToAppRoles(['student', 'org_admin']).defaultRole).toBe('institute_admin')
     expect(mapBackendRolesToAppRoles(['trainer', 'org_admin']).defaultRole).toBe('institute_admin')
+    expect(mapBackendRolesToAppRoles(['org_admin', 'superadmin']).defaultRole).toBe('superadmin')
   })
 
   it('falls back to student when nothing recognizable is present', () => {

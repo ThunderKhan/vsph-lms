@@ -13,6 +13,7 @@ from .views import (
     OrganizationStudentViewSet,
     TeacherDashboardAPIView,
     OrgAdminBatchesOverviewAPIView,
+    AuditLogListAPIView,
 )
 
 router = DefaultRouter()
@@ -140,6 +141,11 @@ urlpatterns = [
         "<int:org_pk>/batches-overview/",
         OrgAdminBatchesOverviewAPIView.as_view(),
         name="org-admin-batches-overview"
+    ),
+    path(
+        "<int:org_pk>/audit-logs/",
+        AuditLogListAPIView.as_view(),
+        name="organization-audit-logs"
     ),
     path("", include(router.urls)),
 ]

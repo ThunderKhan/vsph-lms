@@ -43,6 +43,7 @@ export interface CreateOrganizationPayload {
   logo?: File | string;
   is_active?: boolean;
   org_admin_email: string;
+  org_admin_password?: string;
   code?: string;
   industry?: string;
   location?: string;
@@ -505,7 +506,7 @@ export interface ApiAdminDashboard {
 }
 
 export async function getAdminDashboardApi(): Promise<ApiAdminDashboard> {
-  return apiGet<ApiAdminDashboard>("/admin/dashboard/");
+  return apiGet<ApiAdminDashboard>(config.api.endpoints.admin.dashboard);
 }
 
 export interface ApiOrgRole {
@@ -2279,4 +2280,106 @@ export async function getBatchStudentRoadmapApi(
     course_id: courseId,
     student_id: studentId,
   });
+}
+
+/* ── Course Discussions ── */
+
+export interface ApiDiscussionReply {
+  id: number;
+  body: string;
+  author_name: string;
+  author_role: string;
+  created_at: string;
+}
+
+export interface ApiDiscussionThread {
+  id: number;
+  course: number;
+  title: string;
+  body: string;
+  author_name: string;
+  author_role: string;
+  replies: ApiDiscussionReply[];
+  reply_count: number;
+  created_at: string;
+}
+
+export async function getDiscussionThreadsApi(
+  orgId: string,
+  courseId: string | number,
+): Promise<ApiDiscussionThread[]> {
+  const data = await apiGet<Paginated<ApiDiscussionThread> | ApiDiscussionThread[]>(
+    ep.discussions.list(orgId, courseId),
+  );
+  return unwrap(data);
+}
+
+export function createDiscussionThreadApi(
+  orgId: string,
+  courseId: string | number,
+  payload: { title: string; body: string },
+): Promise<ApiDiscussionThread> {
+  return apiPost<ApiDiscussionThread>(ep.discussions.list(orgId, courseId), payload);
+}
+
+export function createDiscussionReplyApi(
+  orgId: string,
+  courseId: string | number,
+  threadId: number,
+  payload: { body: string },
+): Promise<ApiDiscussionReply> {
+  return apiPost<ApiDiscussionReply>(ep.discussions.replies(orgId, courseId, threadId), payload);
+}
+
+/* ── Audit Logs ── */
+
+export interface ApiAuditLog {
+  id: number;
+  organization?: number | null;
+  organization_name?: string;
+  user_email: string;
+  action: string;
+  method: string;
+  path: string;
+  status_code: number;
+  ip_address: string;
+  created_at: string;
+}
+
+export async function getAuditLogsPaginatedApi(
+  orgId: string,
+  params?: { page?: number; search?: string; method?: string },
+): Promise<Paginated<ApiAuditLog>> {
+  const data = await apiGet<Paginated<ApiAuditLog>>(ep.auditLogs.list(orgId), {
+    page: params?.page,
+    search: params?.search,
+    method: params?.method,
+  });
+  return {
+    count: data.count ?? 0,
+    next: data.next ?? null,
+    previous: data.previous ?? null,
+    results: data.results ?? [],
+  };
+}
+
+export async function getPlatformAuditLogsPaginatedApi(params?: {
+  page?: number;
+  search?: string;
+  method?: string;
+}): Promise<Paginated<ApiAuditLog>> {
+  const data = await apiGet<Paginated<ApiAuditLog>>(
+    config.api.endpoints.admin.auditLogs,
+    {
+      page: params?.page,
+      search: params?.search,
+      method: params?.method,
+    },
+  );
+  return {
+    count: data.count ?? 0,
+    next: data.next ?? null,
+    previous: data.previous ?? null,
+    results: data.results ?? [],
+  };
 }

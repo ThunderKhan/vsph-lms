@@ -2,16 +2,19 @@
 # SPDX-License-Identifier: Apache-2.0
 
 from datetime import timedelta
+import logging
 import uuid
 
 from django.conf import settings
 from django.core.signing import TimestampSigner, BadSignature, SignatureExpired
+from django.db import transaction
 from django.utils import timezone
 from rest_framework.views import APIView
 from django.db.models import Q
 from django.contrib.auth import get_user_model
 from rest_framework import viewsets, status, filters, mixins
 from rest_framework.decorators import action
+from rest_framework.parsers import JSONParser, FormParser, MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
@@ -39,6 +42,7 @@ from .serializers import (
     UserSerializer,
     UserUpdateSerializer,
     UserInviteSerializer,
+    UserBulkUploadSerializer,
     LoginSerializer,
     AcceptInviteSerializer,
     ForgotPasswordSerializer,
@@ -46,6 +50,7 @@ from .serializers import (
 )
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
 
 INVITE_EXPIRY_SECONDS = 604800  # 7 days
 REINVITE_COOLDOWN_HOURS = 24
@@ -337,6 +342,8 @@ def _build_org_data(member):
         "role": primary_role,
         "roles": roles_list,
         "logo": logo_url,
+        "primary_color": member.organization.primary_color,
+        "accent_color": member.organization.accent_color,
     }
 
 
@@ -687,31 +694,257 @@ class LogoutView(viewsets.ViewSet):
 
 class UserViewSet(
     mixins.ListModelMixin,
+    mixins.CreateModelMixin,
     mixins.RetrieveModelMixin,
     mixins.UpdateModelMixin,
+    mixins.DestroyModelMixin,
     viewsets.GenericViewSet,
 ):
     """
-    Profile and user management viewset for authenticated users.
-    Exposes /users/me/ as well as /users/{id}/ for retrieve (GET), update (PUT/PATCH),
-    and /users/ for list (GET).
+    Platform user management for superadmins plus /users/me/ for every signed-in user.
     """
     queryset = User.objects.filter(is_deleted=False)
     serializer_class = UserSerializer
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
     permission_classes = [IsAuthenticated]
+    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
+    search_fields = ["email", "first_name", "last_name"]
+    ordering_fields = ["email", "first_name", "last_name", "date_joined"]
+    ordering = ["-date_joined"]
 
     def get_permissions(self):
-        # IsSelf has no has_permission, so list is admin-only. `me` keeps IsAuthenticated.
+        # IsSelf has no has_permission, so list/create/destroy stay superadmin-only.
+        if self.action == "me":
+            return [IsAuthenticated()]
         if self.action == "list":
-            return [IsAdmin()]
+            return [IsSuperAdmin()]
         if self.action in ["retrieve", "update", "partial_update"]:
-            return [(IsAdmin | IsSelf)()]
+            return [(IsSuperAdmin | IsSelf)()]
+        if self.action in ["create", "destroy", "bulk_upload"]:
+            return [IsSuperAdmin()]
         return super().get_permissions()
 
+    def get_queryset(self):
+        from organizations.models import OrganizationMember
+
+        qs = User.objects.prefetch_related(
+            "roles__role",
+            "organization_memberships__organization",
+            "organization_memberships__role",
+            "organization_memberships__roles",
+        )
+        if self.action != "list":
+            return qs
+
+        role = (self.request.query_params.get("role") or "").strip()
+        if role:
+            role_ids = UserRole.objects.filter(
+                role__name=role, is_deleted=False
+            ).values("user_id")
+            member_ids = OrganizationMember.objects.filter(
+                is_deleted=False, is_active=True
+            ).filter(
+                Q(role__name=role) | Q(roles__name=role)
+            ).values("user_id")
+            qs = qs.filter(Q(id__in=role_ids) | Q(id__in=member_ids))
+
+        org_id = (self.request.query_params.get("organization") or "").strip()
+        if org_id:
+            if not org_id.isdigit():
+                return qs.none()
+            member_ids = OrganizationMember.objects.filter(
+                organization_id=int(org_id), is_deleted=False
+            ).values("user_id")
+            qs = qs.filter(id__in=member_ids)
+        return qs
+
     def get_serializer_class(self):
+        if self.action == "create":
+            return UserInviteSerializer
         if self.action in ["update", "partial_update"]:
             return UserUpdateSerializer
         return UserSerializer
+
+    def create(self, request, *args, **kwargs):
+        from organizations.models import Organization, OrganizationMember
+
+        serializer = UserInviteSerializer(
+            data=request.data, context={"request": request}
+        )
+        serializer.is_valid(raise_exception=True)
+        role = serializer.validated_data.get("_resolved_role")
+        org_id = serializer.validated_data.get("organization_id")
+        if role is None or role.name not in ("org_admin", "teacher", "student"):
+            return Response(
+                {"role_id": ["Only org_admin, teacher or student roles can be assigned."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not org_id:
+            return Response(
+                {"organization_id": ["Organization is required."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        organization = Organization.objects.filter(id=org_id, is_active=True).first()
+        if not organization:
+            return Response(
+                {"organization_id": ["Organization not found or inactive."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        with transaction.atomic():
+            user = serializer.save()
+            OrganizationMember.objects.create(
+                organization=organization, user=user, role=role
+            )
+        try:
+            _send_invite_link(
+                user.email, organization=organization, created_by=request.user
+            )
+        except Exception:
+            logger.exception("Invite email delivery failed for %s", user.email)
+        user.refresh_from_db()
+        return Response(
+            UserSerializer(user, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @extend_schema(
+        tags=["Users"],
+        summary="Bulk upload users (CSV/XLSX)",
+        request=UserBulkUploadSerializer,
+    )
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="bulk-upload",
+        parser_classes=[MultiPartParser, FormParser],
+    )
+    def bulk_upload(self, request):
+        import pandas as pd
+        from organizations.models import Organization, OrganizationMember
+        from organizations.views import _parse_file_to_df
+
+        upload = UserBulkUploadSerializer(data=request.data)
+        upload.is_valid(raise_exception=True)
+
+        role = Role.objects.filter(id=upload.validated_data["role_id"]).first()
+        if role is None or role.name not in ("org_admin", "teacher", "student"):
+            return Response(
+                {"role_id": ["Only org_admin, teacher or student roles can be assigned."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        organization = Organization.objects.filter(
+            id=upload.validated_data["organization_id"], is_active=True
+        ).first()
+        if not organization:
+            return Response(
+                {"organization_id": ["Organization not found or inactive."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        df, error_response = _parse_file_to_df(upload.validated_data["file"])
+        if error_response:
+            return error_response
+        if df.empty:
+            return Response(
+                {"detail": "No user rows found in the file."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        def cell(value):
+            if pd.isna(value):
+                return ""
+            if isinstance(value, float) and value.is_integer():
+                return str(int(value))
+            return str(value).strip()
+
+        pending = []
+        row_errors = []
+        seen_emails = set()
+        for row_number, (_, row) in enumerate(df.iterrows(), start=2):
+            raw = row.to_dict()
+            email = cell(raw.get("email"))
+            serializer = UserInviteSerializer(
+                data={
+                    "email": email,
+                    "first_name": cell(raw.get("first_name")),
+                    "last_name": cell(raw.get("last_name")),
+                    "phone_number": cell(raw.get("phone_number")),
+                    "role_id": role.id,
+                    "organization_id": organization.id,
+                },
+                context={"request": request},
+            )
+            valid = serializer.is_valid()
+            errors = {key: [str(msg) for msg in msgs] for key, msgs in serializer.errors.items()}
+            if email and email.lower() in seen_emails:
+                errors["email"] = ["Duplicate email in file."]
+            if email:
+                seen_emails.add(email.lower())
+            if errors:
+                row_errors.append({"row": row_number, "email": email, "errors": errors})
+            elif valid:
+                pending.append(serializer)
+
+        if row_errors:
+            return Response(
+                {
+                    "message": "File has validation errors. No changes were applied.",
+                    "row_errors": row_errors,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        with transaction.atomic():
+            users = []
+            for serializer in pending:
+                user = serializer.save()
+                OrganizationMember.objects.create(
+                    organization=organization, user=user, role=role
+                )
+                users.append(user)
+
+        for user in users:
+            try:
+                _send_invite_link(
+                    user.email, organization=organization, created_by=request.user
+                )
+            except Exception:
+                logger.exception("Invite email delivery failed for %s", user.email)
+
+        return Response(
+            {
+                "created_count": len(users),
+                "users": UserSerializer(
+                    users, many=True, context={"request": request}
+                ).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        if instance.pk == request.user.pk:
+            return Response(
+                {"detail": "You cannot delete your own account."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if instance.is_superuser and not User.objects.filter(
+            is_superuser=True, is_active=True
+        ).exclude(pk=instance.pk).exists():
+            return Response(
+                {"detail": "Cannot delete the last active Super Admin."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        with transaction.atomic():
+            instance.organization_memberships.update(
+                is_active=False, is_deleted=True, deleted_at=timezone.now()
+            )
+            InviteToken.objects.filter(user=instance, is_revoked=False).update(
+                is_revoked=True
+            )
+            instance.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     def update(self, request, *args, **kwargs):
         partial = kwargs.pop("partial", False)
@@ -921,6 +1154,13 @@ class ReinviteView(APIView):
         ).values_list('organization_id', flat=True)
 
         if request.user.is_superuser:
+            if target_user.is_active or target_user.status not in (
+                User.STATUS_PENDING, User.STATUS_REINVITED, User.STATUS_EXPIRED
+            ):
+                return Response(
+                    {"detail": "Only pending, reinvited or expired users can be reinvited."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             target_mem = OrganizationMember.objects.filter(
                 user=target_user, is_active=True
             ).select_related('organization').first()

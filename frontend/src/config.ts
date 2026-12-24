@@ -27,6 +27,7 @@ export const config = {
       users: {
         list: '/users/',
         detail: (id: string) => `/users/${id}/`,
+        bulkUpload: '/users/bulk-upload/',
         reinvite: (identifier: string) => `/users/${identifier}/reinvite/`,
         certificates: (id: string) => `/users/${id}/certificates/`,
       },
@@ -43,6 +44,12 @@ export const config = {
         assign: '/user-roles/',
         deleteRole: '/user-roles/delete-role/',
         updateRole: '/user-roles/update-role/',
+      },
+
+      /*  Super Admin (platform-wide)  */
+      admin: {
+        dashboard: '/admin/dashboard/',
+        auditLogs: '/admin/audit-logs/',
       },
 
       /*  Organizations  */
@@ -65,6 +72,9 @@ export const config = {
           `/organizations/${orgId}/submissions/tasks/${submissionId}/review/`,
         pendingEvaluations: (orgId: string) => `/organizations/${orgId}/pending-evaluations/`,
         batchesOverview: (orgId: string) => `/organizations/${orgId}/batches-overview/`,
+        auditLogs: {
+          list: (orgId: string) => `/organizations/${orgId}/audit-logs/`,
+        },
 
         /*  Batches (Branches)  */
         batches: {
@@ -114,6 +124,14 @@ export const config = {
           },
           roadmap: (orgId: string, courseId: string | number) =>
             `/organizations/${orgId}/courses/${courseId}/roadmap/`,
+        },
+
+        /*  Discussions  */
+        discussions: {
+          list: (orgId: string, courseId: string | number) =>
+            `/organizations/${orgId}/courses/${courseId}/discussions/`,
+          replies: (orgId: string, courseId: string | number, threadId: string | number) =>
+            `/organizations/${orgId}/courses/${courseId}/discussions/${threadId}/replies/`,
         },
 
         /* -- Modules (Levels) -> Nodes (Phases) -- */

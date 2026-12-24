@@ -38,6 +38,7 @@ urlpatterns = [
     path("auth/change-password/", ChangePasswordView.as_view(), name="root_change_password"),
     path("api/", include("rbac.urls")),
     path(API_ORG_PREFIX, include("organizations.urls")),
+    path("api/admin/", include("organizations.platform_urls")),
     path(API_ORG_PREFIX, include("analytics.urls")),
     path("api/", include("curriculum.urls")),
     path("api/", include("gamification.urls")),

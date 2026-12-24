@@ -25,6 +25,7 @@ from .models import (
     Course, Module, Chapter, Node, LearningMaterial,
     Assessment, AssignmentSubmission, StudentNodeProgress, Task, Quiz,
     QuizQuestion, QuizOption, TaskSubmission, QuizSubmission,
+    DiscussionThread, DiscussionReply,
 )
 from .permissions import IsCourseAdminOrTeacher
 from .serializers import (
@@ -39,6 +40,8 @@ from .serializers import (
     StudentTaskResultSerializer,
     CourseProgressBreakdownSerializer,
     StudentOverallProgressSerializer,
+    DiscussionThreadSerializer,
+    DiscussionReplySerializer,
 )
 import logging
 logger = logging.getLogger(__name__)
@@ -2049,4 +2052,88 @@ class QuizSubmissionAPIView(APIView):
         if serializer.is_valid():
             submission = serializer.save(quiz=quiz, student=member)
             return Response(QuizSubmissionSerializer(submission, context={'request': request}).data, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+@extend_schema(tags=['Courses'])
+class DiscussionListCreateAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def _get_course(self, org_id, course_id):
+        return get_object_or_404(Course, id=course_id, organization_id=org_id)
+
+    def _get_membership(self, request, org_id):
+        return OrganizationMember.objects.select_related('user', 'role').filter(
+            user=request.user, organization_id=org_id, is_active=True,
+        ).first()
+
+    @extend_schema(
+        summary="List Discussion Threads for a Course",
+        responses={200: DiscussionThreadSerializer(many=True)},
+    )
+    def get(self, request, org_id, course_id):
+        course = self._get_course(org_id, course_id)
+        error_response = _student_course_access_error_response(request.user, course, org_id=org_id)
+        if error_response is not None:
+            return Response(error_response, status=status.HTTP_403_FORBIDDEN)
+
+        threads = DiscussionThread.objects.filter(course=course).select_related(
+            'author__user', 'author__role',
+        ).prefetch_related('replies__author__user', 'replies__author__role')
+        return Response(DiscussionThreadSerializer(threads, many=True).data)
+
+    @extend_schema(
+        summary="Start a Discussion Thread",
+        request=DiscussionThreadSerializer,
+        responses={201: DiscussionThreadSerializer},
+    )
+    def post(self, request, org_id, course_id):
+        course = self._get_course(org_id, course_id)
+        error_response = _student_course_access_error_response(request.user, course, org_id=org_id)
+        if error_response is not None:
+            return Response(error_response, status=status.HTTP_403_FORBIDDEN)
+
+        member = self._get_membership(request, org_id)
+        if member is None:
+            return Response(
+                {'detail': 'You must be an active member of this organization to start a discussion.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        serializer = DiscussionThreadSerializer(data=request.data)
+        if serializer.is_valid():
+            thread = serializer.save(course=course, author=member)
+            return Response(DiscussionThreadSerializer(thread).data, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+@extend_schema(tags=['Courses'])
+class DiscussionReplyCreateAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        summary="Reply to a Discussion Thread",
+        request=DiscussionReplySerializer,
+        responses={201: DiscussionReplySerializer},
+    )
+    def post(self, request, org_id, course_id, thread_id):
+        course = get_object_or_404(Course, id=course_id, organization_id=org_id)
+        error_response = _student_course_access_error_response(request.user, course, org_id=org_id)
+        if error_response is not None:
+            return Response(error_response, status=status.HTTP_403_FORBIDDEN)
+
+        thread = get_object_or_404(DiscussionThread, id=thread_id, course=course)
+        member = OrganizationMember.objects.select_related('user', 'role').filter(
+            user=request.user, organization_id=org_id, is_active=True,
+        ).first()
+        if member is None:
+            return Response(
+                {'detail': 'You must be an active member of this organization to reply.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        serializer = DiscussionReplySerializer(data=request.data)
+        if serializer.is_valid():
+            reply = serializer.save(thread=thread, author=member)
+            return Response(DiscussionReplySerializer(reply).data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)

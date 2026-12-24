@@ -55,7 +55,7 @@ function verifyAuthIntegrity(): boolean {
   return true
 }
 
-export type UserRole = 'institute_admin' | 'trainer' | 'student'
+export type UserRole = 'superadmin' | 'institute_admin' | 'trainer' | 'student'
 
 export interface User {
   id?: string
@@ -139,6 +139,7 @@ export function clearStoredUser(): void {
   localStorage.removeItem(AUTH_KEYS.refresh)
   localStorage.removeItem(AUTH_KEYS.orgs)
   localStorage.removeItem(AUTH_KEYS.integrity)
+  localStorage.removeItem('lms-act-as')
 }
 
 export function getStoredToken(): string | null {

@@ -14,17 +14,11 @@ export interface CreateUserPayload {
   organization_id: number
 }
 
-export interface CreateUserResponse {
-  id: string
-  email: string
-  username: string
-  first_name: string
-  last_name: string
-  phone_number: string | null
-  profile_picture: string | null
-  role: string
-  is_active: boolean
-  date_joined: string
+export interface CreateUserResponse extends ApiUser {}
+
+export interface BulkUploadUsersResponse {
+  created_count: number
+  users: ApiUser[]
 }
 
 export interface Role {
@@ -56,15 +50,37 @@ export async function createUserApi(
   return apiPostFormData<CreateUserResponse>(config.api.endpoints.users.list, fd)
 }
 
+export async function bulkUploadUsersApi(
+  file: File,
+  roleId: number,
+  organizationId: number
+): Promise<BulkUploadUsersResponse> {
+  const fd = new FormData()
+  fd.append('file', file)
+  fd.append('role_id', String(roleId))
+  fd.append('organization_id', String(organizationId))
+  return apiPostFormData<BulkUploadUsersResponse>(
+    config.api.endpoints.users.bulkUpload,
+    fd
+  )
+}
+
 export async function getRolesApi(): Promise<Role[]> {
   const data = await apiGet<PaginatedRoles | Role[]>(config.api.endpoints.roles.list)
   return Array.isArray(data) ? data : (data.results ?? [])
 }
 
+export interface ApiUserOrganization {
+  org_id: number
+  name: string
+  role: string | null
+  roles?: string[]
+}
+
 export interface ApiUser {
   id: string
   email: string
-  username: string
+  username?: string
   first_name: string
   last_name: string
   phone_number: string | null
@@ -74,6 +90,9 @@ export interface ApiUser {
   is_superuser: boolean
   date_joined: string
   roles: string[]
+  organizations?: ApiUserOrganization[]
+  reinvite_count?: number
+  last_invited_at?: string | null
 }
 
 interface PaginatedUsers {
@@ -113,6 +132,7 @@ export interface UpdateUserPayload {
   phone_number?: string
   profile_picture?: string
   is_active?: boolean
+  status?: string
 }
 
 export async function updateUserApi(

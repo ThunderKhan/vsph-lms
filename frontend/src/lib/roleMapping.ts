@@ -8,13 +8,14 @@ import type { LoginOrganization } from './api/auth'
  * Maps the raw role strings returned by the backend (e.g. "teacher",
  * "org_admin") onto the app's `UserRole` vocabulary, and derives the
  * default active role using the precedence
- * institute_admin > trainer > student.
+ * superadmin > institute_admin > trainer > student.
  */
 export function mapBackendRolesToAppRoles(
   rawRoles: string[],
 ): { roles: UserRole[]; defaultRole: UserRole } {
   const normalized = rawRoles.map((r) => r.toLowerCase())
 
+  const isSuperAdmin = normalized.includes('superadmin')
   const isInstituteAdmin = normalized.includes('institute_admin') || normalized.includes('org_admin')
   const isTrainer =
     normalized.includes('instructor') ||
@@ -23,12 +24,14 @@ export function mapBackendRolesToAppRoles(
   const isStudent = normalized.includes('student')
 
   const roles = new Set<UserRole>()
+  if (isSuperAdmin) roles.add('superadmin')
   if (isInstituteAdmin) roles.add('institute_admin')
   if (isTrainer) roles.add('trainer')
   if (isStudent) roles.add('student')
 
   let defaultRole: UserRole = 'student'
-  if (isInstituteAdmin) defaultRole = 'institute_admin'
+  if (isSuperAdmin) defaultRole = 'superadmin'
+  else if (isInstituteAdmin) defaultRole = 'institute_admin'
   else if (isTrainer) defaultRole = 'trainer'
 
   const list = Array.from(roles)

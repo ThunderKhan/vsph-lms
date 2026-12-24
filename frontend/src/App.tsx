@@ -14,6 +14,12 @@ import SetPassword from '@/features/auth/pages/SetPassword'
 import InstituteAdminLayout from '@/layouts/InstituteAdminLayout'
 import InstructorLayout from '@/layouts/InstructorLayout'
 import StudentLayout from '@/layouts/StudentLayout'
+import SuperAdminLayout from '@/layouts/SuperAdminLayout'
+import SuperAdminDashboard from '@/features/super-admin/dashboard/Dashboard'
+import SuperAdminOrganizations from '@/features/super-admin/organizations/Organizations'
+import SuperAdminOrganizationDetail from '@/features/super-admin/organizations/OrganizationDetail'
+import SuperAdminUsers from '@/features/super-admin/users/Users'
+import SuperAdminUserDetail from '@/features/super-admin/users/UserDetail'
 import BatchDetail from '@/features/institute-admin/batches/BatchDetail'
 import InstituteAdminDashboard from '@/features/institute-admin/dashboard/Dashboard'
 import InstituteAdminManageUsers from '@/features/institute-admin/people/ManageUsers'
@@ -32,6 +38,13 @@ import StudentMyCourses from '@/features/student/courses/MyCourses'
 import StudentProgress from '@/features/student/progress/Progress'
 import Profile from '@/features/shared/Profile'
 import ChangePassword from '@/features/shared/ChangePassword'
+import Engage from '@/features/shared/Engage'
+import InstructorReports from '@/features/instructor/reports/Reports'
+import InstructorAssessments from '@/features/instructor/assessments/Assessments'
+import AcademicSetup from '@/features/institute-admin/settings/AcademicSetup'
+import AdminReporting from '@/features/institute-admin/reports/Reporting'
+import AuditLogs from '@/features/institute-admin/audit/AuditLogs'
+import AccountSettings from '@/features/institute-admin/settings/AccountSettings'
 
 function App() {
   return (
@@ -48,6 +61,23 @@ function App() {
         <Route path="/set-password" element={<SetPassword />} />
 
         <Route
+          path="/super-admin"
+          element={
+            <ProtectedRoute allowedRoles={['superadmin']}>
+              <SuperAdminLayout />
+            </ProtectedRoute>
+          }
+        >
+          <Route index element={<Navigate to="/super-admin/home" replace />} />
+          <Route path="home" element={<SuperAdminDashboard />} />
+          <Route path="organizations" element={<SuperAdminOrganizations />} />
+          <Route path="organizations/:orgId" element={<SuperAdminOrganizationDetail />} />
+          <Route path="users" element={<SuperAdminUsers />} />
+          <Route path="users/:userId" element={<SuperAdminUserDetail />} />
+          <Route path="audit-logs" element={<AuditLogs platform />} />
+        </Route>
+
+        <Route
           path="/org-admin"
           element={
             <ProtectedRoute allowedRoles={['institute_admin']}>
@@ -57,7 +87,7 @@ function App() {
         >
           <Route index element={<Navigate to="/org-admin/home" replace />} />
           <Route path="home" element={<InstituteAdminDashboard />} />
-          <Route path="academic-setup" element={<Navigate to="/org-admin/home" replace />} />
+          <Route path="academic-setup" element={<AcademicSetup />} />
           <Route path="users" element={<InstituteAdminManageUsers />} />
           {/* Legacy paths — redirect to the merged Manage Users screen. */}
           <Route path="teachers" element={<Navigate to="/org-admin/users" replace />} />
@@ -65,14 +95,14 @@ function App() {
           <Route path="batches" element={<InstituteAdminBatches />} />
           <Route path="batches/:batchId" element={<BatchDetail />} />
           <Route path="course-progress" element={<InstituteAdminCourseProgress />} />
-          <Route path="reporting" element={<Navigate to="/org-admin/home" replace />} />
+          <Route path="reporting" element={<AdminReporting />} />
           <Route path="content" element={<InstituteAdminContent />} />
           <Route path="content/new" element={<InstituteAdminCourseBuilder />} />
           <Route path="content/:courseId" element={<InstituteAdminCourseBuilder />} />
           <Route path="notifications" element={<Navigate to="/org-admin/home" replace />} />
-          <Route path="audit-logs" element={<Navigate to="/org-admin/home" replace />} />
+          <Route path="audit-logs" element={<AuditLogs />} />
           <Route path="profile" element={<Profile />} />
-          <Route path="account-settings" element={<Navigate to="/org-admin/home" replace />} />
+          <Route path="account-settings" element={<AccountSettings />} />
           <Route path="change-password" element={<ChangePassword />} />
         </Route>
 
@@ -90,8 +120,9 @@ function App() {
           <Route path="courses/:courseId" element={<CourseDetail />} />
           <Route path="courses/:courseId/create-task" element={<CreateTask />} />
           <Route path="learners" element={<InstructorLearnerProgress />} />
-          <Route path="engage" element={<Navigate to="/trainer/home" replace />} />
-          <Route path="reports" element={<Navigate to="/trainer/home" replace />} />
+          <Route path="engage" element={<Engage mode="trainer" />} />
+          <Route path="reports" element={<InstructorReports />} />
+          <Route path="assessments" element={<InstructorAssessments />} />
           <Route path="notifications" element={<Navigate to="/trainer/home" replace />} />
           <Route path="profile" element={<Profile />} />
           <Route path="change-password" element={<ChangePassword />} />
@@ -115,7 +146,7 @@ function App() {
           <Route path="my-courses" element={<StudentMyCourses />} />
           <Route path="my-courses/:courseId" element={<StudentMyCourses />} />
           <Route path="progress" element={<StudentProgress />} />
-          <Route path="engage" element={<Navigate to="/student/home" replace />} />
+          <Route path="engage" element={<Engage mode="student" />} />
           <Route path="notifications" element={<Navigate to="/student/home" replace />} />
           <Route path="profile" element={<Profile />} />
           <Route path="change-password" element={<ChangePassword />} />

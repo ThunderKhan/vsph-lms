@@ -22,7 +22,7 @@ from accounts.views import _send_invite_link
 from rbac.models import Role
 from curriculum.models import Course, TaskSubmission, StudentNodeProgress, Node, Task
 from curriculum.serializers import TaskSubmissionSerializer
-from .models import Organization, OrganizationMember, Batch, BatchStudent
+from .models import Organization, OrganizationMember, Batch, BatchStudent, AuditLog
 from .accounts import can_edit_shared_account, can_reinvite
 from .serializers import (
     OrganizationSerializer, 
@@ -37,6 +37,7 @@ from .serializers import (
     FileBulkUploadSerializer,
     StaffFileBulkUploadSerializer,
     StudentFileBulkUploadSerializer,
+    AuditLogSerializer,
 )
 from .permissions import IsSuperAdmin, IsOrgAdmin, IsOrgAdminOrTeacher, IsOrgAdminOrTeacherOrEnrolledStudent
 
@@ -133,23 +134,47 @@ def _parse_file_to_df(file_obj):
         
     return df, None
 @extend_schema(tags=['Organizations'])
-class OrganizationViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSet):
+class OrganizationViewSet(
+    mixins.ListModelMixin,
+    mixins.CreateModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin,
+    mixins.DestroyModelMixin,
+    viewsets.GenericViewSet,
+):
     """
-    Read-only organization endpoint scoped to member access.
-    Platform-level CRUD is removed in the open-source edition.
+    Superadmins manage every organization. Other users only see the active
+    organizations they belong to (read-only).
     """
     serializer_class = OrganizationSerializer
     parser_classes = [MultiPartParser, FormParser, JSONParser]
     permission_classes = [permissions.IsAuthenticated]
-    http_method_names = ['get', 'head', 'options']
+    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
+    search_fields = ['name', 'code', 'contact_email', 'industry']
+    ordering_fields = ['name', 'created_at', 'last_active_date']
+    ordering = ['-created_at']
+
+    def get_permissions(self):
+        if self.action in ['create', 'update', 'partial_update', 'destroy']:
+            return [IsSuperAdmin()]
+        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         user = self.request.user
+        if user.is_superuser:
+            return Organization.objects.all()
         return Organization.objects.filter(
             is_active=True,
-            members__user=user, 
-            members__is_active=True
+            members__user=user,
+            members__is_active=True,
         ).distinct()
+
+    def perform_destroy(self, instance):
+        # Soft-delete and lock out members so the tenant is effectively closed.
+        instance.members.update(is_active=False)
+        instance.is_active = False
+        instance.save(update_fields=['is_active'])
+        instance.delete()
 
     @action(detail=True, methods=['get'], url_path='analytics/overview')
     @extend_schema(tags=['Organization Analytics'])
@@ -457,10 +482,11 @@ class BatchViewSet(viewsets.ModelViewSet):
             return Batch.objects.none()
             
         search_query = self.request.query_params.get('search', '').strip()
-        qs = Batch.objects.filter(
-            organization_id=org_id,
-            organization__is_active=True
-        ).distinct().order_by('-start_date', 'name')
+        qs = Batch.objects.filter(organization_id=org_id)
+        # Superadmins can inspect inactive organizations from the platform console.
+        if not self.request.user.is_superuser:
+            qs = qs.filter(organization__is_active=True)
+        qs = qs.distinct().order_by('-start_date', 'name')
 
         if search_query:
             qs = qs.filter(name__icontains=search_query)
@@ -1023,13 +1049,15 @@ class OrganizationStudentViewSet(viewsets.ModelViewSet):
             return OrganizationMember.objects.none()
 
         search_query = self.request.query_params.get('search', '').strip()
+        # Superadmins can inspect inactive organizations from the platform console.
+        org_filter = {} if self.request.user.is_superuser else {'organization__is_active': True}
         if hasattr(OrganizationMember, 'batches'):
             qs = OrganizationMember.objects.filter(
                 Q(user__is_active=True) | Q(user__status__in=['pending', 'reinvited']),
                 organization_id=org_id,
                 role__name='student',
-                organization__is_active=True,
-                user__is_deleted=False
+                user__is_deleted=False,
+                **org_filter,
             ).select_related('user', 'course', 'role').prefetch_related(
                 'roles',
                 'batches__courses',
@@ -1041,8 +1069,8 @@ class OrganizationStudentViewSet(viewsets.ModelViewSet):
                 Q(user__is_active=True) | Q(user__status__in=['pending', 'reinvited']),
                 organization_id=org_id,
                 role__name='student',
-                organization__is_active=True,
-                user__is_deleted=False
+                user__is_deleted=False,
+                **org_filter,
             ).select_related('user', 'batch', 'course', 'role').prefetch_related(
                 'roles',
                 'batch_enrollments',
@@ -1663,3 +1691,86 @@ class OrgAdminBatchesOverviewAPIView(APIView):
             })
 
         return Response(batches_data)
+
+
+def _paginated_audit_logs(request, logs, view):
+    from rest_framework import pagination
+
+    search = request.query_params.get('search', '').strip()
+    if search:
+        logs = logs.filter(Q(user_email__icontains=search) | Q(path__icontains=search))
+    method = request.query_params.get('method', '').strip().upper()
+    if method:
+        logs = logs.filter(method=method)
+
+    paginator = pagination.PageNumberPagination()
+    page = paginator.paginate_queryset(logs, request, view=view)
+    return paginator.get_paginated_response(AuditLogSerializer(page, many=True).data)
+
+
+@extend_schema(tags=['Organization Audit Logs'])
+class AuditLogListAPIView(APIView):
+    permission_classes = [IsOrgAdmin]
+
+    @extend_schema(
+        summary="Org Admin: List audit logs",
+        parameters=[
+            OpenApiParameter(name='search', type=str, location=OpenApiParameter.QUERY, description='Search by user email or path'),
+            OpenApiParameter(name='method', type=str, location=OpenApiParameter.QUERY, description='Filter by HTTP method'),
+            OpenApiParameter(name='page', type=int, location=OpenApiParameter.QUERY, description='Page number'),
+        ],
+    )
+    def get(self, request, org_pk):
+        logs = AuditLog.objects.filter(organization_id=org_pk)
+        return _paginated_audit_logs(request, logs, self)
+
+
+@extend_schema(tags=['Platform Admin'])
+class PlatformDashboardAPIView(APIView):
+    permission_classes = [IsSuperAdmin]
+
+    @extend_schema(summary="Super Admin: platform KPI overview")
+    def get(self, request):
+        since = timezone.now() - timedelta(days=30)
+        orgs = Organization.objects.all()
+        active_members = OrganizationMember.objects.filter(
+            is_active=True,
+            user__is_active=True,
+            user__is_deleted=False,
+        )
+        return Response({
+            "total_organizations": orgs.count(),
+            "total_active_organizations": orgs.filter(is_active=True).count(),
+            "total_new_organizations": orgs.filter(created_at__gte=since).count(),
+            "total_students": active_members.filter(
+                Q(role__name='student') | Q(roles__name='student')
+            ).values('user_id').distinct().count(),
+            "total_org_admins": active_members.filter(
+                Q(role__name='org_admin') | Q(roles__name='org_admin')
+            ).values('user_id').distinct().count(),
+            "total_staff": active_members.filter(
+                Q(role__name__in=['org_admin', 'teacher']) | Q(roles__name__in=['org_admin', 'teacher'])
+            ).values('user_id').distinct().count(),
+            "total_users": User.objects.filter(is_deleted=False).count(),
+        })
+
+
+@extend_schema(tags=['Platform Admin'])
+class PlatformAuditLogListAPIView(APIView):
+    permission_classes = [IsSuperAdmin]
+
+    @extend_schema(
+        summary="Super Admin: List platform audit logs",
+        parameters=[
+            OpenApiParameter(name='search', type=str, location=OpenApiParameter.QUERY, description='Search by user email or path'),
+            OpenApiParameter(name='method', type=str, location=OpenApiParameter.QUERY, description='Filter by HTTP method'),
+            OpenApiParameter(name='organization', type=int, location=OpenApiParameter.QUERY, description='Filter by organization ID'),
+            OpenApiParameter(name='page', type=int, location=OpenApiParameter.QUERY, description='Page number'),
+        ],
+    )
+    def get(self, request):
+        logs = AuditLog.objects.select_related('organization').all()
+        organization = request.query_params.get('organization', '').strip()
+        if organization:
+            logs = logs.filter(organization_id=organization)
+        return _paginated_audit_logs(request, logs, self)

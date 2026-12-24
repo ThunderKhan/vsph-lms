@@ -4,7 +4,7 @@
 import { useState, useEffect, useRef, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { createPortal } from 'react-dom'
-import { Menu, GraduationCap, UsersRound, Building2 } from 'lucide-react'
+import { Menu, GraduationCap, UsersRound, Building2, ShieldCheck } from 'lucide-react'
 import { getStoredUser, clearStoredUser, setStoredUser, getStoredRefreshToken } from '@/lib/auth'
 import { ROLE_PATHS } from '@/lib/constants'
 import type { UserRole } from '@/lib/auth'
@@ -17,12 +17,14 @@ interface HeaderProps {
 }
 
 const ROLE_LABELS: Record<UserRole, string> = {
+  superadmin: 'Super Admin',
   institute_admin: 'Organization Admin',
   trainer: 'Trainer',
   student: 'Student',
 }
 
 const ROLE_ICONS: Record<UserRole, ReactNode> = {
+  superadmin: <ShieldCheck className="h-4 w-4" />,
   institute_admin: <Building2 className="h-4 w-4" />,
   trainer: <UsersRound className="h-4 w-4" />,
   student: <GraduationCap className="h-4 w-4" />,

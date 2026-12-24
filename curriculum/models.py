@@ -328,3 +328,34 @@ def reset_progress_on_option_change(sender, instance, **kwargs):
 
 from organizations.managers import TenantIsolatedManyToManyDescriptor
 Course.teachers = TenantIsolatedManyToManyDescriptor(Course.teachers)
+
+
+class DiscussionThread(SoftDeleteMixin):
+    """Course-scoped discussion topic started by a trainer or student."""
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name='discussion_threads')
+    author = models.ForeignKey(ORGANIZATION_MEMBER_MODEL, on_delete=models.CASCADE, related_name='discussion_threads')
+    title = models.CharField(max_length=255)
+    body = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+
+    def __str__(self):
+        return f"{self.course.title} - {self.title}"
+
+
+class DiscussionReply(SoftDeleteMixin):
+    """Reply posted inside a course discussion thread."""
+    thread = models.ForeignKey(DiscussionThread, on_delete=models.CASCADE, related_name='replies')
+    author = models.ForeignKey(ORGANIZATION_MEMBER_MODEL, on_delete=models.CASCADE, related_name='discussion_replies')
+    body = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['created_at', 'id']
+
+    def __str__(self):
+        return f"Reply by {self.author} on {self.thread.title}"

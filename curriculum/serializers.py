@@ -46,6 +46,7 @@ from .models import (
     StudentNodeProgress, Assessment,
     Task, Quiz, QuizQuestion, QuizOption,
     TaskSubmission, QuizSubmission, QuizAnswer,
+    DiscussionThread, DiscussionReply,
 )
 from curriculum.utils import normalize_correct_labels, next_sequence_order
 
@@ -1894,3 +1895,50 @@ class StudentOverallProgressSerializer(serializers.Serializer):
     total_nodes = serializers.IntegerField()
     completed_nodes = serializers.IntegerField()
     batches = BatchProgressSerializer(many=True)
+
+
+def _member_display_name(member):
+    user = member.user
+    return f"{user.first_name} {user.last_name}".strip() or user.email
+
+
+class DiscussionReplySerializer(serializers.ModelSerializer):
+    author_name = serializers.SerializerMethodField()
+    author_role = serializers.SerializerMethodField()
+
+    class Meta:
+        model = DiscussionReply
+        fields = ['id', 'body', 'author_name', 'author_role', 'created_at']
+        read_only_fields = ['id', 'author_name', 'author_role', 'created_at']
+
+    def get_author_name(self, obj):
+        return _member_display_name(obj.author)
+
+    def get_author_role(self, obj):
+        return obj.author.role.name if obj.author.role_id else ''
+
+
+class DiscussionThreadSerializer(serializers.ModelSerializer):
+    author_name = serializers.SerializerMethodField()
+    author_role = serializers.SerializerMethodField()
+    replies = DiscussionReplySerializer(many=True, read_only=True)
+    reply_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = DiscussionThread
+        fields = [
+            'id', 'course', 'title', 'body',
+            'author_name', 'author_role', 'replies', 'reply_count', 'created_at',
+        ]
+        read_only_fields = [
+            'id', 'course', 'author_name', 'author_role', 'replies', 'reply_count', 'created_at',
+        ]
+
+    def get_author_name(self, obj):
+        return _member_display_name(obj.author)
+
+    def get_author_role(self, obj):
+        return obj.author.role.name if obj.author.role_id else ''
+
+    def get_reply_count(self, obj):
+        return len(obj.replies.all())

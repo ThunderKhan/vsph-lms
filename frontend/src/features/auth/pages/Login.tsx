@@ -21,6 +21,7 @@ import {
   setStoredRefreshToken,
 } from "@/lib/auth";
 import { ROLE_PATHS } from "@/lib/constants";
+import { clearActAs } from "@/lib/actAs";
 import { showToast } from "@/lib/toastApi";
 import { isValidEmail } from "@/lib/validation";
 import { appendLoginAudit } from "@/lib/auditLog";
@@ -55,6 +56,7 @@ export default function Login() {
   // Commit the chosen role (and, when relevant, the chosen org) and enter the app.
   const finalizeLogin = (role: UserRole, org?: StoredOrganization) => {
     if (!roleChoice) return;
+    clearActAs();
     setStoredUser({
       id: roleChoice.id,
       email: roleChoice.email,
@@ -95,7 +97,7 @@ export default function Login() {
       setRoleChoice(choice);
       return true;
     }
-    if (choice.orgs.length > 1) {
+    if (choice.orgs.length > 1 && choice.defaultRole !== "superadmin") {
       setSelectedRole(choice.defaultRole);
       setStep("org");
       setRoleChoice(choice);
@@ -107,12 +109,12 @@ export default function Login() {
   // A role was picked — go on to org selection if that role spans multiple orgs.
   const handlePickRole = (role: UserRole) => {
     if (!roleChoice) return;
-    if (roleChoice.orgs.length > 1) {
+    if (roleChoice.orgs.length > 1 && role !== "superadmin") {
       setSelectedRole(role);
       setStep("org");
       return;
     }
-    finalizeLogin(role, roleChoice.orgs[0]);
+    finalizeLogin(role, role === "superadmin" ? undefined : roleChoice.orgs[0]);
   };
 
   const handlePickOrg = (org: StoredOrganization) => {
@@ -211,6 +213,7 @@ export default function Login() {
   const isSubmitDisabled = loading;
 
   const roleLabel = (r: string): string => {
+    if (r === "superadmin") return "Super Admin";
     if (r === "institute_admin") return "Organization Admin";
     if (r === "trainer") return "Trainer";
     return "Student";
@@ -354,6 +357,13 @@ export default function Login() {
                       desc: string;
                     }
                   > = {
+                    superadmin: {
+                      icon: <ShieldCheck className="h-5 w-5" />,
+                      color: "text-indigo-600",
+                      bg: "bg-indigo-50",
+                      border: "border-indigo-200",
+                      desc: "Manage organizations across the platform",
+                    },
                     institute_admin: {
                       icon: <Building2 className="h-5 w-5" />,
                       color: "text-brand-teal",
