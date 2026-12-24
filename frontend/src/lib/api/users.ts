@@ -14,7 +14,7 @@ export interface CreateUserPayload {
   organization_id: number
 }
 
-export interface CreateUserResponse extends ApiUser {}
+export type CreateUserResponse = ApiUser
 
 export interface BulkUploadUsersResponse {
   created_count: number
