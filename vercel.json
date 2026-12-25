@@ -6,7 +6,10 @@
       "framework": "vite",
       "installCommand": "npm ci",
       "buildCommand": "npm run build",
-      "outputDirectory": "dist"
+      "outputDirectory": "dist",
+      "rewrites": [
+        { "source": "/((?!api(?:/|$)|admin(?:/|$)|static(?:/|$)|media(?:/|$)|auth/change-password(?:/|$)|assets(?:/|$)|branding(?:/|$)|index\\.html$).*)", "destination": "/index.html" }
+      ]
     },
     "api": {
       "root": ".",
@@ -37,7 +40,7 @@
     { "source": "/index.html", "destination": { "service": "web" } },
     {
       "source": "/((?!api(?:/|$)|admin(?:/|$)|static(?:/|$)|media(?:/|$)|auth/change-password(?:/|$)|assets(?:/|$)|branding(?:/|$)|index\\.html$).*)",
-      "destination": { "service": "web", "path": "/index.html" }
+      "destination": { "service": "web" }
     }
   ],
   "daemons": {
