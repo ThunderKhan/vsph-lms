@@ -6,10 +6,7 @@
       "framework": "vite",
       "installCommand": "npm ci",
       "buildCommand": "npm run build",
-      "outputDirectory": "dist",
-      "rewrites": [
-        { "source": "/(.*)", "destination": "/index.html" }
-      ]
+      "outputDirectory": "dist"
     },
     "api": {
       "root": ".",
@@ -25,12 +22,23 @@
     }
   },
   "rewrites": [
-    { "source": "/api/:path*", "destination": { "service": "api" } },
-    { "source": "/admin/:path*", "destination": { "service": "api" } },
-    { "source": "/static/:path*", "destination": { "service": "api" } },
-    { "source": "/media/:path*", "destination": { "service": "api" } },
+    { "source": "/api", "destination": { "service": "api" } },
+    { "source": "/api/(.*)", "destination": { "service": "api" } },
+    { "source": "/admin", "destination": { "service": "api" } },
+    { "source": "/admin/(.*)", "destination": { "service": "api" } },
+    { "source": "/static", "destination": { "service": "api" } },
+    { "source": "/static/(.*)", "destination": { "service": "api" } },
+    { "source": "/media", "destination": { "service": "api" } },
+    { "source": "/media/(.*)", "destination": { "service": "api" } },
+    { "source": "/auth/change-password", "destination": { "service": "api" } },
     { "source": "/auth/change-password/", "destination": { "service": "api" } },
-    { "source": "/(.*)", "destination": { "service": "web" } }
+    { "source": "/assets/(.*)", "destination": { "service": "web" } },
+    { "source": "/branding/(.*)", "destination": { "service": "web" } },
+    { "source": "/index.html", "destination": { "service": "web" } },
+    {
+      "source": "/((?!api(?:/|$)|admin(?:/|$)|static(?:/|$)|media(?:/|$)|auth/change-password(?:/|$)|assets(?:/|$)|branding(?:/|$)|index\\.html$).*)",
+      "destination": { "service": "web", "path": "/index.html" }
+    }
   ],
   "daemons": {
     "worker": {
