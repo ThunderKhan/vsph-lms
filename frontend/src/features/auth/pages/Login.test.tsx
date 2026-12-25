@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { beforeEach, describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { useTenant, type TenantContextValue } from '@/context/TenantContext'
 
@@ -90,10 +90,70 @@ describe('Login', () => {
     expect(tenantLabel.closest('[aria-hidden="true"]')).toBeNull()
     expect(screen.queryByText('VSPH LMS')).not.toBeInTheDocument()
     if (logoUrl) {
-      expect(container.querySelector(`img[src="${logoUrl}"]`)).toBeInTheDocument()
+      const logo = container.querySelector(`img[src="${logoUrl}"]`)
+      expect(logo).toBeInTheDocument()
+      expect(logo).toHaveAttribute('draggable', 'false')
+      expect(logo).toHaveClass('select-none', '[-webkit-user-drag:none]')
+      if (!logo) throw new Error('Expected custom tenant logo')
+      expect(fireEvent.dragStart(logo)).toBe(false)
     } else {
       expect(screen.getByRole('img', { name: 'VSPH' })).toBeVisible()
     }
+  })
+
+  it.each(['', '   '])('uses the platform label when the tenant name is blank (%j)', (name) => {
+    vi.mocked(useTenant).mockReturnValue({
+      ...defaultTenant,
+      tenant: {
+        name,
+        logo_url: null,
+        primary_color: null,
+        accent_color: null,
+      },
+    })
+    render(<MemoryRouter><Login /></MemoryRouter>)
+    const productLabel = screen.getByText('VSPH LMS')
+    expect(productLabel).toBeVisible()
+    expect(productLabel.closest('[aria-hidden="true"]')).toBeNull()
+  })
+
+  it('falls back after a failed tenant logo and uses a new URL when branding changes', () => {
+    const broken = '/branding/missing-tenant-logo.svg'
+    const replacement = '/branding/new-tenant-logo.svg'
+    const tenant = {
+      name: 'Example Academy',
+      logo_url: broken,
+      primary_color: null,
+      accent_color: null,
+    }
+    vi.mocked(useTenant).mockReturnValue({ ...defaultTenant, tenant })
+    const { container, rerender } = render(<MemoryRouter><Login /></MemoryRouter>)
+    const brokenLogo = container.querySelector(`img[src="${broken}"]`)
+    expect(brokenLogo).toBeInTheDocument()
+    if (!brokenLogo) throw new Error('Expected custom logo before image error')
+    fireEvent.error(brokenLogo)
+    expect(container.querySelector(`img[src="${broken}"]`)).not.toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'VSPH' })).toBeVisible()
+    expect(screen.getByText('Example Academy')).toBeVisible()
+    rerender(<MemoryRouter><Login /></MemoryRouter>)
+    expect(container.querySelector(`img[src="${broken}"]`)).not.toBeInTheDocument()
+
+    vi.mocked(useTenant).mockReturnValue({
+      ...defaultTenant,
+      tenant: { ...tenant, logo_url: replacement },
+    })
+    rerender(<MemoryRouter><Login /></MemoryRouter>)
+    const newLogo = container.querySelector(`img[src="${replacement}"]`)
+    expect(newLogo).toBeInTheDocument()
+    expect(newLogo).toHaveAttribute('draggable', 'false')
+    expect(newLogo).toHaveClass('select-none')
+    expect(screen.queryByRole('img', { name: 'VSPH' })).not.toBeInTheDocument()
+    expect(screen.getByText('Example Academy')).toBeVisible()
+
+    vi.mocked(useTenant).mockReturnValue({ ...defaultTenant, tenant })
+    rerender(<MemoryRouter><Login /></MemoryRouter>)
+    expect(container.querySelector(`img[src="${broken}"]`)).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: 'VSPH' })).not.toBeInTheDocument()
   })
 
   it('renders the page without crashing', () => {

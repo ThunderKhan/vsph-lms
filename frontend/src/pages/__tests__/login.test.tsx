@@ -237,11 +237,12 @@ describe('Login', () => {
 
 
   it('moves focus to the new dialog heading while choosing a role and organization', async () => {
+    const longOrgName = `Second Org ${'TrainingCenter'.repeat(12)}`
     vi.mocked(loginApi).mockResolvedValueOnce(makeLoginResponse({
       roles: ['org_admin', 'student'],
       organizations: [
         { id: 1, name: 'First Org', role: 'org_admin' },
-        { id: 2, name: 'Second Org', role: 'org_admin' },
+        { id: 2, name: longOrgName, role: 'org_admin', logo: '/media/qa-second-org.svg' },
       ],
     }))
     renderLogin()
@@ -255,10 +256,22 @@ describe('Login', () => {
     fireEvent.click(screen.getByRole('button', { name: /back to roles/i }))
     expect(screen.getByRole('heading', { name: 'Continue as' })).toHaveFocus()
     fireEvent.click(screen.getByRole('button', { name: /organization admin/i }))
-    fireEvent.click(screen.getByRole('button', { name: /second org/i }))
+    const secondOrg = screen.getByRole('button', { name: /second org/i })
+    const orgLogo = secondOrg.querySelector('img')
+    expect(orgLogo).toHaveAttribute('src', 'http://localhost:3000/media/qa-second-org.svg')
+    expect(orgLogo).toHaveAttribute('alt', '')
+    expect(orgLogo).toHaveAttribute('draggable', 'false')
+    expect(orgLogo).toHaveClass('select-none')
+    if (!orgLogo) throw new Error('Expected resolved organization logo')
+    expect(fireEvent.dragStart(orgLogo)).toBe(false)
+    fireEvent.error(orgLogo)
+    expect(secondOrg.querySelector('img')).not.toBeInTheDocument()
+    expect(screen.getByText(longOrgName)).toBeVisible()
+    expect(secondOrg).toHaveAccessibleName(new RegExp(longOrgName))
+    fireEvent.click(secondOrg)
 
     expect(auth.setStoredOrganizations).toHaveBeenLastCalledWith([
-      expect.objectContaining({ id: 2, name: 'Second Org' }),
+      expect.objectContaining({ id: 2, name: longOrgName }),
       expect.objectContaining({ id: 1, name: 'First Org' }),
     ])
     expect(replaceMock).toHaveBeenCalledWith('/org-admin/home')

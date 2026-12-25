@@ -28,14 +28,39 @@ import { appendLoginAudit } from "@/lib/auditLog";
 import { loginApi } from "@/lib/api/auth";
 import { mapBackendRolesToAppRoles, collectRawRoles } from "@/lib/roleMapping";
 import type { UserRole, StoredOrganization } from "@/lib/auth";
+import { resolveOrgLogoUrl } from "@/lib/tenantUtils";
 import Modal from "@/components/ui/Modal";
 import ChoiceCard from "@/components/ui/ChoiceCard";
 import styles from "./Login.module.css";
 import LoginArtwork from "./LoginArtwork";
 
+// Key by source at each call site: a failed image stays replaced until its
+// URL changes, and returning to a previously failed URL can retry it.
+function LoginImage({ src, fallback, className }: Readonly<{
+  src: string | null;
+  fallback: React.ReactNode;
+  className: string;
+}>) {
+  const [failed, setFailed] = useState(false);
+
+  if (!src || failed) return fallback;
+
+  return (
+    <img
+      src={src}
+      alt=""
+      draggable={false}
+      onDragStart={(event) => event.preventDefault()}
+      onError={() => setFailed(true)}
+      className={`${className} select-none [-webkit-user-drag:none]`}
+    />
+  );
+}
+
 export default function Login() {
   const { tenant } = useTenant();
-  const orgName = tenant?.name ?? APP_NAME;
+  const orgName = tenant?.name?.trim() || APP_NAME;
+  const tenantLogoUrl = tenant?.logo_url?.trim() || null;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -258,16 +283,13 @@ export default function Login() {
         </div>
         <div className={`${styles.panel} ${styles.formPane}`}>
           <div className={styles.formContent}>
-            <div className="flex flex-col items-start mb-5">
-              {tenant?.logo_url ? (
-                <img
-                  src={tenant.logo_url}
-                  alt=""
-                  className="h-10 max-w-full object-contain"
-                />
-              ) : (
-                <BrandLogo size="md" className={styles.brandLogo} />
-              )}
+            <div className="flex flex-col items-start mb-5 select-none">
+              <LoginImage
+                key={tenantLogoUrl ?? ""}
+                src={tenantLogoUrl}
+                className="h-10 max-w-full object-contain"
+                fallback={<BrandLogo size="md" className={styles.brandLogo} />}
+              />
             </div>
             <div className="mb-2">
               <h1 id="login-title" className={`${styles.title} font-bold text-vsph-navy`}>
@@ -482,28 +504,28 @@ export default function Login() {
             ) : (
               /* Organization cards */
               <div className="space-y-2.5">
-                {roleChoice.orgs.map((org, idx) => (
-                  <ChoiceCard
-                    key={org.id}
-                    icon={
-                      org.logo ? (
-                        <img
-                          src={org.logo}
-                          alt={org.name}
+                {roleChoice.orgs.map((org, idx) => {
+                  const logoUrl = resolveOrgLogoUrl(org.logo);
+                  return (
+                    <ChoiceCard
+                      key={org.id}
+                      icon={
+                        <LoginImage
+                          key={logoUrl ?? ""}
+                          src={logoUrl}
                           className="h-full w-full object-contain"
+                          fallback={<Building2 className="h-5 w-5" />}
                         />
-                      ) : (
-                        <Building2 className="h-5 w-5" />
-                      )
-                    }
-                    title={org.name}
-                    description={roleLabel(
-                      selectedRole ?? roleChoice.defaultRole,
-                    )}
-                    selected={idx === 0}
-                    onClick={() => handlePickOrg(org)}
-                  />
-                ))}
+                      }
+                      title={org.name}
+                      description={roleLabel(
+                        selectedRole ?? roleChoice.defaultRole,
+                      )}
+                      selected={idx === 0}
+                      onClick={() => handlePickOrg(org)}
+                    />
+                  );
+                })}
                 {roleChoice.availableRoles.length > 1 && (
                   <button
                     type="button"

@@ -37,16 +37,16 @@ export default function ChoiceCard({
     <button
       type="button"
       onClick={onClick}
-      className={`w-full group flex items-center gap-4 px-4 py-3.5 rounded-md border transition-all duration-150 hover:border-vsph-navy/25 hover:bg-vsph-grey/60 motion-safe:active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vsph-core-blue ${
+      className={`w-full group flex items-center gap-4 px-4 py-3.5 rounded-md border transition-[background-color,border-color,box-shadow,transform,scale] duration-150 hover:border-vsph-navy/25 hover:bg-vsph-grey/60 motion-safe:active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vsph-core-blue ${
         selected ? `${border} ${bg} shadow-sm` : 'border-vsph-navy/10 bg-white'
       }`}
     >
       <div aria-hidden="true" className={`shrink-0 h-10 w-10 rounded-md flex items-center justify-center overflow-hidden ${bg} ${color} ${selected ? '' : 'motion-safe:group-hover:scale-105 transition-transform'}`}>
         {icon}
       </div>
-      <div className="flex-1 text-left">
-        <p className={`font-semibold text-[14px] ${selected ? color : 'text-vsph-navy'}`}>{title}</p>
-        {description && <p className="text-xs text-vsph-navy/70 mt-0.5 leading-snug">{description}</p>}
+      <div className="min-w-0 flex-1 text-left">
+        <p className={`font-semibold text-[14px] [overflow-wrap:anywhere] ${selected ? color : 'text-vsph-navy'}`}>{title}</p>
+        {description && <p className="text-xs text-vsph-navy/70 mt-0.5 leading-snug [overflow-wrap:anywhere]">{description}</p>}
       </div>
       <ChevronRight aria-hidden="true" className={`h-4 w-4 shrink-0 transition-transform motion-safe:group-hover:translate-x-0.5 ${selected ? color : 'text-vsph-navy/40'}`} />
     </button>
