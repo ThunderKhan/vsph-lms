@@ -6,7 +6,8 @@ import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/re
 import { MemoryRouter } from 'react-router-dom'
 import type { LoginResponse } from '@/lib/api/auth'
 
-vi.mock('@/assets/Vector.svg', () => ({ default: 'logo' }))
+vi.mock('@/assets/vsph-logo-white.webp', () => ({ default: 'logo' }))
+vi.mock('@/assets/vsph-mark.webp', () => ({ default: 'mark' }))
 
 vi.mock('@/lib/constants', () => ({
   ROLE_PATHS: {

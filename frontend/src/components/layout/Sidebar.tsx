@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Pace Wisdom Solutions Pvt. Ltd.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { ElementType } from 'react'
+import { useState, type ElementType } from 'react'
 import { NavLink } from 'react-router-dom'
 import { ChevronLeft } from 'lucide-react'
-import logo from '@/assets/Vector.svg'
 import BrandLogo from '@/components/ui/BrandLogo'
 import { useTenant } from '@/context/TenantContext'
 
@@ -87,7 +86,7 @@ function NavGroup({ label, items, basePath, collapsed }: Readonly<{ label: strin
 
 export default function Sidebar({ basePath, navItems, collapsed, groups, settingsItems, settingsLabel, onToggle, hideLogo, topLabel }: Readonly<SidebarProps>) {
   const { tenant } = useTenant()
-  const defaultLogo = logo
+  const [logoFailed, setLogoFailed] = useState(false)
 
   return (
     <aside
@@ -117,16 +116,12 @@ export default function Sidebar({ basePath, navItems, collapsed, groups, setting
           )}
         </div>
       ) : (
-        <div className="p-4 border-b border-slate-100 flex justify-center items-center overflow-hidden h-16">
-          {tenant?.logo_url ? (
+        <div className="px-4 border-b border-slate-100 flex justify-center items-center overflow-hidden h-16">
+          {tenant?.logo_url && !logoFailed ? (
             <img
               src={tenant.logo_url}
               alt={tenant.name ?? 'Organization logo'}
-              onError={(e) => {
-                if (e.currentTarget.src !== defaultLogo) {
-                  e.currentTarget.src = defaultLogo
-                }
-              }}
+              onError={() => setLogoFailed(true)}
               className={`object-contain transition-all duration-300 ${collapsed ? 'h-8 w-8' : 'h-10'}`}
             />
           ) : (

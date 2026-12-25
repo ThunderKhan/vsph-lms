@@ -1,14 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Pace Wisdom Solutions Pvt. Ltd.
 // SPDX-License-Identifier: Apache-2.0
 
-import logo from '@/assets/Vector.svg'
+import logo from '@/assets/vsph-logo-white.webp'
+import mark from '@/assets/vsph-mark.webp'
 
 export const APP_NAME = 'TutorLoom'
 
 const SIZES = {
-  sm: { icon: 'h-8 w-8', text: 'text-xl' },
-  md: { icon: 'h-10 w-10', text: 'text-2xl' },
-  lg: { icon: 'h-14 w-14', text: 'text-3xl' },
+  sm: { logo: 'h-7', box: 'px-2.5 py-1.5' },
+  md: { logo: 'h-10', box: 'px-3 py-1.5' },
+  lg: { logo: 'h-14', box: 'px-4 py-2.5' },
 } as const
 
 interface BrandLogoProps {
@@ -18,19 +19,20 @@ interface BrandLogoProps {
   className?: string
 }
 
-/** Platform logo: the TutorLoom icon with the two-tone wordmark beside it. */
+/** Platform logo: the VSPH wordmark on a dark badge so the white lettering stays legible. */
 export default function BrandLogo({ size = 'md', iconOnly = false, className = '' }: Readonly<BrandLogoProps>) {
+  if (iconOnly) {
+    return (
+      <span className={`inline-flex items-center justify-center rounded-lg bg-slate-900 p-1.5 ${className}`}>
+        <img src={mark} alt="VSPH" className="h-7 w-7 object-contain" />
+      </span>
+    )
+  }
+
   const s = SIZES[size]
   return (
-    <span className={`inline-flex items-center gap-2.5 ${className}`}>
-      <img src={logo} alt={APP_NAME} className={`${s.icon} object-contain shrink-0`} />
-      {!iconOnly && (
-        // The img alt already names the platform, so the visible wordmark is hidden from screen readers.
-        <span aria-hidden="true" className={`${s.text} font-extrabold tracking-tight`}>
-          <span className="text-slate-900">Tutor</span>
-          <span className="text-brand-teal">Loom</span>
-        </span>
-      )}
+    <span className={`inline-flex items-center justify-center rounded-xl bg-slate-900 ${s.box} ${className}`}>
+      <img src={logo} alt="VSPH" className={`${s.logo} w-auto object-contain`} />
     </span>
   )
 }

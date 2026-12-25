@@ -51,7 +51,7 @@ export default function BatchDetail() {
   const [totalCount, setTotalCount] = useState(0)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
-  const [loadingStudents, setLoadingStudents] = useState(false)
+  const [loadedStudentsKey, setLoadedStudentsKey] = useState<string | null>(null)
   const [addOpen, setAddOpen] = useState(false)
   const [bulkOpen, setBulkOpen] = useState(false)
   const [editTarget, setEditTarget] = useState<ApiStudent | null>(null)
@@ -84,15 +84,30 @@ export default function BatchDetail() {
   }
 
   const [fetchKey, setFetchKey] = useState(0)
+  const studentsKey = `${orgId}|${batchId}|${page}|${debouncedSearchQuery}|${fetchKey}`
+  const loadingStudents = !!orgId && !!batchId && loadedStudentsKey !== studentsKey
 
   useEffect(() => {
     if (!orgId || !batchId) return
-    setLoadingStudents(true)
+    let active = true
     getStudentsApi(orgId, batchId, page, debouncedSearchQuery || undefined)
-      .then(result => { setStudents(result.results); setTotalCount(result.count) })
-      .catch(() => { setStudents([]); setTotalCount(0) })
-      .finally(() => setLoadingStudents(false))
-  }, [orgId, batchId, page, debouncedSearchQuery, fetchKey])
+      .then(result => {
+        if (!active) return
+        setStudents(result.results)
+        setTotalCount(result.count)
+      })
+      .catch(() => {
+        if (!active) return
+        setStudents([])
+        setTotalCount(0)
+      })
+      .finally(() => {
+        if (active) setLoadedStudentsKey(studentsKey)
+      })
+    return () => {
+      active = false
+    }
+  }, [orgId, batchId, page, debouncedSearchQuery, fetchKey, studentsKey])
 
   const fetchStudents = () => setFetchKey(k => k + 1)
 
@@ -501,7 +516,7 @@ function AddStudentModal({
   onDone: () => void
 }) {
   const [entries, setEntries] = useState<StudentEntry[]>([
-    { id: `se-${Date.now()}`, email: '', firstName: '', lastName: '', phoneNumber: '', studentId: '' },
+    { id: newId('se'), email: '', firstName: '', lastName: '', phoneNumber: '', studentId: '' },
   ])
   const [saving, setSaving] = useState(false)
 

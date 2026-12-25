@@ -35,30 +35,29 @@ export default function Reporting() {
   const adminId = getStoredUser()?.id
   const [dashboard, setDashboard] = useState<ApiTeacherDashboard | null>(null)
   const [progress, setProgress] = useState<ApiLearnerProgress[]>([])
-  const [loading, setLoading] = useState(true)
+  const [reloadKey, setReloadKey] = useState(0)
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
   const [loadError, setLoadError] = useState('')
   const [exporting, setExporting] = useState(false)
+  const requestKey = `${orgId ?? ''}|${adminId ?? ''}|${reloadKey}`
+  const loading = !!orgId && !!adminId && loadedKey !== requestKey
 
-  const loadReport = useCallback(async () => {
-    if (!orgId || !adminId) {
-      setLoading(false)
-      return
-    }
-    setLoading(true)
-    setLoadError('')
-    try {
-      const [dashboardData, progressPage] = await Promise.all([
-        getTeacherDashboardApi(String(orgId), String(adminId)),
-        getLearnerProgressPaginatedApi(String(orgId), String(adminId), '-last_activity'),
-      ])
-      setDashboard(dashboardData)
-      setProgress(progressPage.results)
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Failed to load reporting data.')
-    } finally {
-      setLoading(false)
-    }
-  }, [orgId, adminId])
+  const loadReport = useCallback(() => {
+    if (!orgId || !adminId) return
+    Promise.all([
+      getTeacherDashboardApi(String(orgId), String(adminId)),
+      getLearnerProgressPaginatedApi(String(orgId), String(adminId), '-last_activity'),
+    ])
+      .then(([dashboardData, progressPage]) => {
+        setDashboard(dashboardData)
+        setProgress(progressPage.results)
+        setLoadError('')
+      })
+      .catch((err) => {
+        setLoadError(err instanceof Error ? err.message : 'Failed to load reporting data.')
+      })
+      .finally(() => setLoadedKey(requestKey))
+  }, [orgId, adminId, requestKey])
 
   useEffect(() => {
     loadReport()
@@ -129,7 +128,7 @@ export default function Reporting() {
           <p className="text-sm font-medium mb-3">{loadError}</p>
           <button
             type="button"
-            onClick={loadReport}
+            onClick={() => setReloadKey((k) => k + 1)}
             className="px-4 py-2 rounded-xl bg-white border border-red-200 text-sm font-semibold hover:bg-red-100"
           >
             Try again

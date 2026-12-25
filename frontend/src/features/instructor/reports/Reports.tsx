@@ -72,33 +72,32 @@ export default function Reports() {
   const [dashboard, setDashboard] = useState<ApiTeacherDashboard | null>(null)
   const [progress, setProgress] = useState<ApiLearnerProgress[]>([])
   const [courses, setCourses] = useState<ApiCourse[]>([])
-  const [loading, setLoading] = useState(true)
+  const [reloadKey, setReloadKey] = useState(0)
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
   const [loadError, setLoadError] = useState('')
   const [exporting, setExporting] = useState(false)
+  const requestKey = `${orgId ?? ''}|${teacherId ?? ''}|${reloadKey}`
+  const loading = !!orgId && !!teacherId && loadedKey !== requestKey
 
-  const loadReport = useCallback(async () => {
-    if (!orgId || !teacherId) {
-      setLoading(false)
-      return
-    }
-    setLoading(true)
-    setLoadError('')
-    try {
-      const [dashboardData, progressPage, courseList] = await Promise.all([
-        getTeacherDashboardApi(String(orgId), String(teacherId)),
-        getLearnerProgressPaginatedApi(String(orgId), String(teacherId), '-last_activity'),
-        getPublishedCoursesApi(String(orgId)),
-      ])
-      setDashboard(dashboardData)
-      // shortcut: first page of learner progress only (backend page size), paginate when cohorts grow
-      setProgress(progressPage.results)
-      setCourses(courseList)
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Failed to load report data.')
-    } finally {
-      setLoading(false)
-    }
-  }, [orgId, teacherId])
+  const loadReport = useCallback(() => {
+    if (!orgId || !teacherId) return
+    Promise.all([
+      getTeacherDashboardApi(String(orgId), String(teacherId)),
+      getLearnerProgressPaginatedApi(String(orgId), String(teacherId), '-last_activity'),
+      getPublishedCoursesApi(String(orgId)),
+    ])
+      .then(([dashboardData, progressPage, courseList]) => {
+        setDashboard(dashboardData)
+        // shortcut: first page of learner progress only (backend page size), paginate when cohorts grow
+        setProgress(progressPage.results)
+        setCourses(courseList)
+        setLoadError('')
+      })
+      .catch((err) => {
+        setLoadError(err instanceof Error ? err.message : 'Failed to load report data.')
+      })
+      .finally(() => setLoadedKey(requestKey))
+  }, [orgId, teacherId, requestKey])
 
   useEffect(() => {
     loadReport()
@@ -175,7 +174,7 @@ export default function Reports() {
           <p className="text-sm font-medium mb-3">{loadError}</p>
           <button
             type="button"
-            onClick={loadReport}
+            onClick={() => setReloadKey((k) => k + 1)}
             className="px-4 py-2 rounded-xl bg-white border border-red-200 text-sm font-semibold hover:bg-red-100"
           >
             Try again

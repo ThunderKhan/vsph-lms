@@ -3,7 +3,7 @@
 
 import { useState, useCallback, useRef } from 'react'
 import { Play, Loader2, Terminal, AlertCircle, Trash2 } from 'lucide-react'
-import initSqlJs from 'sql.js'
+import type initSqlJs from 'sql.js'
 
 export type CodeLanguage = 'javascript' | 'python' | 'sql' | 'java'
 
@@ -134,9 +134,11 @@ let sqlJsPromise: ReturnType<typeof initSqlJs> | null = null
 
 async function getSqlJs() {
   if (sqlJsPromise) return sqlJsPromise
-  sqlJsPromise = initSqlJs({
-    locateFile: (file: string) => `https://cdn.jsdelivr.net/npm/sql.js@1.14.0/dist/${file}`,
-  })
+  sqlJsPromise = import('sql.js').then(({ default: initSqlJs }) =>
+    initSqlJs({
+      locateFile: (file: string) => `https://cdn.jsdelivr.net/npm/sql.js@1.14.0/dist/${file}`,
+    }),
+  )
   return sqlJsPromise
 }
 

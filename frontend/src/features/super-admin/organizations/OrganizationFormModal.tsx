@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Pace Wisdom Solutions Pvt. Ltd.
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import Modal from '@/components/ui/Modal'
 import Button from '@/components/ui/Button'
 import {
@@ -27,33 +27,18 @@ export default function OrganizationFormModal({
   onClose,
   onSaved,
 }: OrganizationFormModalProps) {
-  const [name, setName] = useState('')
-  const [code, setCode] = useState('')
-  const [contactEmail, setContactEmail] = useState('')
-  const [contactPhone, setContactPhone] = useState('')
-  const [industry, setIndustry] = useState('')
+  const [name, setName] = useState(initial?.name ?? '')
+  const [code, setCode] = useState(initial?.code ?? '')
+  const [contactEmail, setContactEmail] = useState(initial?.contact_email ?? '')
+  const [contactPhone, setContactPhone] = useState(initial?.contact_phone ?? '')
+  const [industry, setIndustry] = useState(initial?.industry ?? '')
   const [orgAdminEmail, setOrgAdminEmail] = useState('')
   const [orgAdminPassword, setOrgAdminPassword] = useState('')
-  const [primaryColor, setPrimaryColor] = useState<string>(DEFAULT_THEME.primary)
-  const [accentColor, setAccentColor] = useState<string>(DEFAULT_THEME.accent)
-  const [isActive, setIsActive] = useState(true)
+  const [primaryColor, setPrimaryColor] = useState<string>(initial?.primary_color || DEFAULT_THEME.primary)
+  const [accentColor, setAccentColor] = useState<string>(initial?.accent_color || DEFAULT_THEME.accent)
+  const [isActive, setIsActive] = useState(initial?.is_active ?? true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-
-  useEffect(() => {
-    if (!open) return
-    setName(initial?.name ?? '')
-    setCode(initial?.code ?? '')
-    setContactEmail(initial?.contact_email ?? '')
-    setContactPhone(initial?.contact_phone ?? '')
-    setIndustry(initial?.industry ?? '')
-    setOrgAdminEmail('')
-    setOrgAdminPassword('')
-    setPrimaryColor(initial?.primary_color || DEFAULT_THEME.primary)
-    setAccentColor(initial?.accent_color || DEFAULT_THEME.accent)
-    setIsActive(initial?.is_active ?? true)
-    setError('')
-  }, [open, initial])
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()

@@ -33,7 +33,7 @@ export default function Assessments() {
   const orgId = getStoredOrganizations()?.[0]?.id
   const teacherId = getStoredUser()?.id
 
-  const [loading, setLoading] = useState(true)
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
   const [evaluations, setEvaluations] = useState<Evaluation[]>([])
   const [count, setCount] = useState(0)
   const [courses, setCourses] = useState<ApiCourse[]>([])
@@ -47,39 +47,37 @@ export default function Assessments() {
   const [evaluating, setEvaluating] = useState<Evaluation | null>(null)
 
   const totalPages = Math.max(1, Math.ceil(count / pageSize))
+  const requestKey = `${orgId ?? ''}|${teacherId ?? ''}|${filterType}|${filterStatus}|${filterCourse}|${search}|${page}`
+  const loading = !!orgId && !!teacherId && loadedKey !== requestKey
 
-  const fetchEvaluations = useCallback(async () => {
-    if (!orgId || !teacherId) {
-      setLoading(false)
-      return
-    }
-    setLoading(true)
-    try {
-      const data = await getPendingEvaluationsApi(String(orgId), {
-        type: filterType || undefined,
-        status: filterStatus || undefined,
-        course_id: filterCourse || undefined,
-        search: search || undefined,
-        page,
+  const fetchEvaluations = useCallback(() => {
+    if (!orgId || !teacherId) return
+    getPendingEvaluationsApi(String(orgId), {
+      type: filterType || undefined,
+      status: filterStatus || undefined,
+      course_id: filterCourse || undefined,
+      search: search || undefined,
+      page,
+    })
+      .then((data) => {
+        setEvaluations(data.results as Evaluation[])
+        setCount(data.count)
       })
-      setEvaluations(data.results as Evaluation[])
-      setCount(data.count)
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to load assessments.', 'error')
-      setEvaluations([])
-      setCount(0)
-    } finally {
-      setLoading(false)
-    }
-  }, [orgId, teacherId, filterType, filterStatus, filterCourse, search, page])
+      .catch((err) => {
+        showToast(err instanceof Error ? err.message : 'Failed to load assessments.', 'error')
+        setEvaluations([])
+        setCount(0)
+      })
+      .finally(() => setLoadedKey(requestKey))
+  }, [orgId, teacherId, filterType, filterStatus, filterCourse, search, page, requestKey])
 
-  const fetchCourses = useCallback(async () => {
+  const fetchCourses = useCallback(() => {
     if (!orgId) return
-    try {
-      setCourses(await getPublishedCoursesApi(String(orgId)))
-    } catch {
-      // Courses are optional for filtering; fail silently.
-    }
+    getPublishedCoursesApi(String(orgId))
+      .then(setCourses)
+      .catch(() => {
+        // Courses are optional for filtering; fail silently.
+      })
   }, [orgId])
 
   useEffect(() => {

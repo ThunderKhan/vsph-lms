@@ -46,7 +46,7 @@ export default function UserDetail() {
   const { userId } = useParams<{ userId: string }>()
   const navigate = useNavigate()
   const [user, setUser] = useState<ApiUser | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loadedUserId, setLoadedUserId] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [editing, setEditing] = useState(false)
   const [firstName, setFirstName] = useState('')
@@ -59,22 +59,21 @@ export default function UserDetail() {
   const [deleting, setDeleting] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
 
-  const loadUser = useCallback(async () => {
-    if (!userId) {
-      setLoading(false)
-      setError('User not found.')
-      return
-    }
-    setLoading(true)
-    setError('')
-    try {
-      const data = await getUserByIdApi(userId)
-      setUser(data)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load user.')
-    } finally {
-      setLoading(false)
-    }
+  const loading = !!userId && loadedUserId !== userId
+
+  const loadUser = useCallback(() => {
+    if (!userId) return
+    getUserByIdApi(userId)
+      .then((data) => {
+        setUser(data)
+        setError('')
+      })
+      .catch((err) => {
+        setError(err instanceof Error ? err.message : 'Failed to load user.')
+      })
+      .finally(() => {
+        setLoadedUserId(userId)
+      })
   }, [userId])
 
   useEffect(() => {

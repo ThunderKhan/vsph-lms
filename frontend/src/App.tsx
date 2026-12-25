@@ -1,50 +1,52 @@
 // SPDX-FileCopyrightText: 2026 Pace Wisdom Solutions Pvt. Ltd.
 // SPDX-License-Identifier: Apache-2.0
 
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { Loader2 } from 'lucide-react'
 import { TenantProvider } from '@/context/TenantContext'
 import ToastContainer from '@/components/ui/Toast'
 import ThemeManager from '@/components/ThemeManager'
-import Footer from '@/components/layout/Footer'
 import ProtectedRoute from '@/features/auth/ProtectedRoute'
-import Login from '@/features/auth/pages/Login'
-import ForgotPassword from '@/features/auth/pages/ForgotPassword'
-import ResetPassword from '@/features/auth/pages/ResetPassword'
-import SetPassword from '@/features/auth/pages/SetPassword'
 import InstituteAdminLayout from '@/layouts/InstituteAdminLayout'
 import InstructorLayout from '@/layouts/InstructorLayout'
 import StudentLayout from '@/layouts/StudentLayout'
 import SuperAdminLayout from '@/layouts/SuperAdminLayout'
-import SuperAdminDashboard from '@/features/super-admin/dashboard/Dashboard'
-import SuperAdminOrganizations from '@/features/super-admin/organizations/Organizations'
-import SuperAdminOrganizationDetail from '@/features/super-admin/organizations/OrganizationDetail'
-import SuperAdminUsers from '@/features/super-admin/users/Users'
-import SuperAdminUserDetail from '@/features/super-admin/users/UserDetail'
-import BatchDetail from '@/features/institute-admin/batches/BatchDetail'
-import InstituteAdminDashboard from '@/features/institute-admin/dashboard/Dashboard'
-import InstituteAdminManageUsers from '@/features/institute-admin/people/ManageUsers'
-import InstituteAdminBatches from '@/features/institute-admin/batches/Batches'
-import InstituteAdminCourseProgress from '@/features/institute-admin/courses/CourseProgress'
-import InstituteAdminContent from '@/features/institute-admin/content/Content'
-import InstituteAdminCourseBuilder from '@/features/institute-admin/course-builder/CourseBuilder'
-import InstructorHome from '@/features/instructor/dashboard/Home'
-import InstructorAssignedCourses from '@/features/instructor/courses/AssignedCourses'
-import InstructorLearnerProgress from '@/features/instructor/progress/LearnerProgress'
-import InstructorStudents from '@/features/instructor/students/Students'
-import CourseDetail from '@/features/instructor/courses/CourseDetail'
-import CreateTask from '@/features/instructor/modals/CreateTask'
-import StudentHome from '@/features/student/dashboard/Home'
-import StudentMyCourses from '@/features/student/courses/MyCourses'
-import StudentProgress from '@/features/student/progress/Progress'
-import Profile from '@/features/shared/Profile'
-import ChangePassword from '@/features/shared/ChangePassword'
-import Engage from '@/features/shared/Engage'
-import InstructorReports from '@/features/instructor/reports/Reports'
-import InstructorAssessments from '@/features/instructor/assessments/Assessments'
-import AcademicSetup from '@/features/institute-admin/settings/AcademicSetup'
-import AdminReporting from '@/features/institute-admin/reports/Reporting'
-import AuditLogs from '@/features/institute-admin/audit/AuditLogs'
-import AccountSettings from '@/features/institute-admin/settings/AccountSettings'
+
+const Login = lazy(() => import('@/features/auth/pages/Login'))
+const ForgotPassword = lazy(() => import('@/features/auth/pages/ForgotPassword'))
+const ResetPassword = lazy(() => import('@/features/auth/pages/ResetPassword'))
+const SetPassword = lazy(() => import('@/features/auth/pages/SetPassword'))
+const SuperAdminDashboard = lazy(() => import('@/features/super-admin/dashboard/Dashboard'))
+const SuperAdminOrganizations = lazy(() => import('@/features/super-admin/organizations/Organizations'))
+const SuperAdminOrganizationDetail = lazy(() => import('@/features/super-admin/organizations/OrganizationDetail'))
+const SuperAdminUsers = lazy(() => import('@/features/super-admin/users/Users'))
+const SuperAdminUserDetail = lazy(() => import('@/features/super-admin/users/UserDetail'))
+const BatchDetail = lazy(() => import('@/features/institute-admin/batches/BatchDetail'))
+const InstituteAdminDashboard = lazy(() => import('@/features/institute-admin/dashboard/Dashboard'))
+const InstituteAdminManageUsers = lazy(() => import('@/features/institute-admin/people/ManageUsers'))
+const InstituteAdminBatches = lazy(() => import('@/features/institute-admin/batches/Batches'))
+const InstituteAdminCourseProgress = lazy(() => import('@/features/institute-admin/courses/CourseProgress'))
+const InstituteAdminContent = lazy(() => import('@/features/institute-admin/content/Content'))
+const InstituteAdminCourseBuilder = lazy(() => import('@/features/institute-admin/course-builder/CourseBuilder'))
+const InstructorHome = lazy(() => import('@/features/instructor/dashboard/Home'))
+const InstructorAssignedCourses = lazy(() => import('@/features/instructor/courses/AssignedCourses'))
+const InstructorLearnerProgress = lazy(() => import('@/features/instructor/progress/LearnerProgress'))
+const InstructorStudents = lazy(() => import('@/features/instructor/students/Students'))
+const CourseDetail = lazy(() => import('@/features/instructor/courses/CourseDetail'))
+const CreateTask = lazy(() => import('@/features/instructor/modals/CreateTask'))
+const StudentHome = lazy(() => import('@/features/student/dashboard/Home'))
+const StudentMyCourses = lazy(() => import('@/features/student/courses/MyCourses'))
+const StudentProgress = lazy(() => import('@/features/student/progress/Progress'))
+const Profile = lazy(() => import('@/features/shared/Profile'))
+const ChangePassword = lazy(() => import('@/features/shared/ChangePassword'))
+const Engage = lazy(() => import('@/features/shared/Engage'))
+const InstructorReports = lazy(() => import('@/features/instructor/reports/Reports'))
+const InstructorAssessments = lazy(() => import('@/features/instructor/assessments/Assessments'))
+const AcademicSetup = lazy(() => import('@/features/institute-admin/settings/AcademicSetup'))
+const AdminReporting = lazy(() => import('@/features/institute-admin/reports/Reporting'))
+const AuditLogs = lazy(() => import('@/features/institute-admin/audit/AuditLogs'))
+const AccountSettings = lazy(() => import('@/features/institute-admin/settings/AccountSettings'))
 
 function App() {
   return (
@@ -54,6 +56,13 @@ function App() {
       <ThemeManager />
       <div className="h-screen flex flex-col">
       <div className="flex-1 min-h-0 overflow-auto">
+      <Suspense
+        fallback={
+          <div className="flex h-full items-center justify-center" role="status" aria-label="Loading">
+            <Loader2 className="h-8 w-8 animate-spin text-brand-teal" />
+          </div>
+        }
+      >
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
@@ -155,8 +164,8 @@ function App() {
         <Route path="/" element={<Navigate to="/login" replace />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
+      </Suspense>
       </div>
-      <Footer />
       </div>
     </BrowserRouter>
     </TenantProvider>

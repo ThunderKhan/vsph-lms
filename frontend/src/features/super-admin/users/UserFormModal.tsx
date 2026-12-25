@@ -31,30 +31,28 @@ export default function UserFormModal({ open, onClose, onSaved }: UserFormModalP
   const [organizationId, setOrganizationId] = useState('')
   const [roles, setRoles] = useState<Role[]>([])
   const [orgs, setOrgs] = useState<ApiOrganization[]>([])
-  const [loadingOptions, setLoadingOptions] = useState(false)
+  const [loadingOptions, setLoadingOptions] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
-    if (!open) return
-    setEmail('')
-    setFirstName('')
-    setLastName('')
-    setPhone('')
-    setRoleId('')
-    setOrganizationId('')
-    setError('')
-    setLoadingOptions(true)
+    let active = true
     Promise.all([getRolesApi(), getOrganizationsApi()])
       .then(([roleList, orgList]) => {
+        if (!active) return
         setRoles(roleList.filter((r) => r.name in ROLE_LABELS))
         setOrgs(orgList.filter((o) => o.is_active !== false))
       })
       .catch((err) => {
-        setError(err instanceof Error ? err.message : 'Failed to load form options.')
+        if (active) setError(err instanceof Error ? err.message : 'Failed to load form options.')
       })
-      .finally(() => setLoadingOptions(false))
-  }, [open])
+      .finally(() => {
+        if (active) setLoadingOptions(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()

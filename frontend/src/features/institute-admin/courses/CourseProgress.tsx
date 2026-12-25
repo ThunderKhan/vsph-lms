@@ -423,7 +423,8 @@ export default function CourseProgress() {
 
   const [view, setView] = useState<View>("batches");
   const [batches, setBatches] = useState<ApiBatchOverview[]>([]);
-  const [batchesLoading, setBatchesLoading] = useState(false);
+  const [batchesLoadedOrgId, setBatchesLoadedOrgId] = useState<string | null>(null);
+  const batchesLoading = !!orgId && batchesLoadedOrgId !== orgId;
 
   const [selectedBatch, setSelectedBatch] = useState<ApiBatchOverview | null>(
     null,
@@ -460,11 +461,18 @@ export default function CourseProgress() {
   /* ── Fetch level 1 ── */
   useEffect(() => {
     if (!orgId) return;
-    setBatchesLoading(true);
+    let active = true;
     getBatchesOverviewApi(orgId)
-      .then(setBatches)
+      .then((data) => {
+        if (active) setBatches(data);
+      })
       .catch(() => showToast("Failed to load batches.", "error"))
-      .finally(() => setBatchesLoading(false));
+      .finally(() => {
+        if (active) setBatchesLoadedOrgId(orgId);
+      });
+    return () => {
+      active = false;
+    };
   }, [orgId]);
 
   /* ── Level 2: click a batch ── */

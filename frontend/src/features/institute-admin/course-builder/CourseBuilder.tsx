@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Pace Wisdom Solutions Pvt. Ltd.
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import PageCard from '@/components/ui/PageCard'
 import Button from '@/components/ui/Button'
@@ -302,23 +302,22 @@ export default function InstituteAdminCourseBuilder() {
     }
   }
 
-  const visibleApiModules = useMemo(() => {
-    // Show only levels created via this UI (local store) when available.
-    // This prevents the page from showing backend "default" modules that the user didn't create here.
-    if (!trackId) return apiModules
-    const names = new Set(levels.map((l) => l.name.toLowerCase()))
-    if (names.size === 0) return []
-    return apiModules.filter((m) => names.has(String(m.title ?? '').toLowerCase()))
-  }, [apiModules, levels, trackId])
+  // Show only levels created via this UI (local store) when available.
+  // This prevents the page from showing backend "default" modules that the user didn't create here.
+  const visibleNames = trackId ? new Set(levels.map((l) => l.name.toLowerCase())) : null
+  const visibleApiModules =
+    !trackId || !visibleNames
+      ? apiModules
+      : visibleNames.size === 0
+        ? []
+        : apiModules.filter((m) => visibleNames.has(String(m.title ?? '').toLowerCase()))
 
   const sortedLevels = [...levels].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
   const flatBucketLevelId = trackId ? getOrCreateLevelId('Programs', 1) : ''
   const flatPrograms = flatBucketLevelId ? getProgramsByLevel(flatBucketLevelId) : []
 
-  const orgId = useMemo(() => {
-    const id = getStoredOrganizations()[0]?.id
-    return id ? String(id) : ''
-  }, [])
+  const storedOrgId = getStoredOrganizations()[0]?.id
+  const orgId = storedOrgId ? String(storedOrgId) : ''
 
   // Backend course id comes from the URL (Manage button uses API course.id).
   // The local store trackId is not guaranteed to match backend ids.

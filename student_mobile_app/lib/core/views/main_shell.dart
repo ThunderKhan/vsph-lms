@@ -151,63 +151,62 @@ class _TabBar extends StatelessWidget {
         color: context.colors.surface,
         border: Border(top: BorderSide(color: context.colors.outline)),
       ),
-      child: Padding(
-        padding: EdgeInsets.only(
-          top: AppSpace.sm,
-          left: AppSpace.sm,
-          right: AppSpace.sm,
-          // 26px in the design, on a device without a home indicator — and
-          // now on every device, because [AppFooter] sits below this bar and
-          // pays the home indicator's inset. Paying it here as well left an
-          // empty band between the tabs and the footer.
-          bottom: AppSpace.lg,
-        ),
-        // No fixed height: the row is as tall as an icon over its label, so it
-        // grows with the text scale instead of clipping it. 46px was the
-        // design's measurement of exactly that at 1.0x, which stopped being
-        // true the moment the OS setting moved.
-        child: LayoutBuilder(
-          builder: (BuildContext context, BoxConstraints constraints) {
-            final double slot = constraints.maxWidth / tabs.length;
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.only(
+            top: AppSpace.sm,
+            left: AppSpace.sm,
+            right: AppSpace.sm,
+            bottom: AppSpace.lg,
+          ),
+          // No fixed height: the row is as tall as an icon over its label, so it
+          // grows with the text scale instead of clipping it. 46px was the
+          // design's measurement of exactly that at 1.0x, which stopped being
+          // true the moment the OS setting moved.
+          child: LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final double slot = constraints.maxWidth / tabs.length;
 
-            return Stack(
-              children: <Widget>[
-                // `.tab-ind`: the pill, sliding on a spring.
-                AnimatedPositioned(
-                  duration: context.reduceMotion
-                      ? Duration.zero
-                      : const Duration(milliseconds: 420),
-                  curve: AppMotion.spring,
-                  left: slot * currentIndex,
-                  top: 0,
-                  width: slot,
-                  height: 32,
-                  child: Center(
-                    child: Container(
-                      width: 58,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: brand.brandSoft,
-                        borderRadius: BorderRadius.circular(16),
+              return Stack(
+                children: <Widget>[
+                  // `.tab-ind`: the pill, sliding on a spring.
+                  AnimatedPositioned(
+                    duration: context.reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 420),
+                    curve: AppMotion.spring,
+                    left: slot * currentIndex,
+                    top: 0,
+                    width: slot,
+                    height: 32,
+                    child: Center(
+                      child: Container(
+                        width: 58,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: brand.brandSoft,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
                       ),
                     ),
                   ),
-                ),
-                Row(
-                  children: <Widget>[
-                    for (int i = 0; i < tabs.length; i++)
-                      Expanded(
-                        child: _TabButton(
-                          tab: tabs[i],
-                          selected: i == currentIndex,
-                          onTap: () => onTap(i),
+                  Row(
+                    children: <Widget>[
+                      for (int i = 0; i < tabs.length; i++)
+                        Expanded(
+                          child: _TabButton(
+                            tab: tabs[i],
+                            selected: i == currentIndex,
+                            onTap: () => onTap(i),
+                          ),
                         ),
-                      ),
-                  ],
-                ),
-              ],
-            );
-          },
+                    ],
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );

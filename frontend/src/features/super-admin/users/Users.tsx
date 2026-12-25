@@ -43,7 +43,7 @@ export default function Users() {
   const [roleFilter, setRoleFilter] = useState('')
   const [orgFilter, setOrgFilter] = useState('')
   const [orgs, setOrgs] = useState<ApiOrganization[]>([])
-  const [loading, setLoading] = useState(true)
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
   const [formOpen, setFormOpen] = useState(false)
@@ -63,30 +63,34 @@ export default function Users() {
     }
   }, [])
 
-  const loadUsers = useCallback(async () => {
-    setLoading(true)
-    setError('')
-    try {
-      const data = await getUsersPaginatedApi(
-        {
-          search: search || undefined,
-          role: roleFilter || undefined,
-          organization: orgFilter || undefined,
-        },
-        page,
-      )
-      setRows(data.results)
-      setCount(data.count)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load users.')
-    } finally {
-      setLoading(false)
-    }
-  }, [page, search, roleFilter, orgFilter])
+  const requestKey = `${page}|${search}|${roleFilter}|${orgFilter}|${reloadKey}`
+  const loading = loadedKey !== requestKey
+
+  const loadUsers = useCallback(() => {
+    getUsersPaginatedApi(
+      {
+        search: search || undefined,
+        role: roleFilter || undefined,
+        organization: orgFilter || undefined,
+      },
+      page,
+    )
+      .then((data) => {
+        setRows(data.results)
+        setCount(data.count)
+        setError('')
+      })
+      .catch((err) => {
+        setError(err instanceof Error ? err.message : 'Failed to load users.')
+      })
+      .finally(() => {
+        setLoadedKey(requestKey)
+      })
+  }, [page, search, roleFilter, orgFilter, requestKey])
 
   useEffect(() => {
     loadUsers()
-  }, [loadUsers, reloadKey])
+  }, [loadUsers])
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault()
@@ -327,17 +331,21 @@ export default function Users() {
         )}
       </PageCard>
 
-      <UserFormModal
-        open={formOpen}
-        onClose={() => setFormOpen(false)}
-        onSaved={handleSaved}
-      />
+      {formOpen && (
+        <UserFormModal
+          open
+          onClose={() => setFormOpen(false)}
+          onSaved={handleSaved}
+        />
+      )}
 
-      <BulkUploadUsersModal
-        open={bulkOpen}
-        onClose={() => setBulkOpen(false)}
-        onUploaded={handleBulkUploaded}
-      />
+      {bulkOpen && (
+        <BulkUploadUsersModal
+          open
+          onClose={() => setBulkOpen(false)}
+          onUploaded={handleBulkUploaded}
+        />
+      )}
 
       <ConfirmationModal
         isOpen={!!deleteTarget}

@@ -126,6 +126,7 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      target: dev
     environment:
       # Baked into the browser bundle, so it must be a URL the BROWSER can reach
       # — hence localhost and the published port, not the "backend" service name.

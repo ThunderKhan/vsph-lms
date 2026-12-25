@@ -26,36 +26,36 @@ export default function AuditLogs({ platform = false }: { readonly platform?: bo
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [method, setMethod] = useState('')
-  const [loading, setLoading] = useState(true)
+  const [reloadKey, setReloadKey] = useState(0)
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
   const [loadError, setLoadError] = useState('')
   const pageSize = 20
+  const requestKey = `${platform}|${orgId ?? ''}|${page}|${search}|${method}|${reloadKey}`
+  const loading = (platform || !!orgId) && loadedKey !== requestKey
 
-  const loadLogs = useCallback(async () => {
-    if (!platform && !orgId) {
-      setLoading(false)
-      return
+  const loadLogs = useCallback(() => {
+    if (!platform && !orgId) return
+    const params = {
+      page,
+      search: search || undefined,
+      method: method || undefined,
     }
-    setLoading(true)
-    setLoadError('')
-    try {
-      const params = {
-        page,
-        search: search || undefined,
-        method: method || undefined,
-      }
-      const data = platform
-        ? await getPlatformAuditLogsPaginatedApi(params)
-        : await getAuditLogsPaginatedApi(String(orgId), params)
-      setLogs(data.results)
-      setCount(data.count)
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to load audit logs.'
-      setLoadError(message)
-      showToast(message, 'error')
-    } finally {
-      setLoading(false)
-    }
-  }, [platform, orgId, page, search, method])
+    const request = platform
+      ? getPlatformAuditLogsPaginatedApi(params)
+      : getAuditLogsPaginatedApi(String(orgId), params)
+    request
+      .then((data) => {
+        setLogs(data.results)
+        setCount(data.count)
+        setLoadError('')
+      })
+      .catch((err) => {
+        const message = err instanceof Error ? err.message : 'Failed to load audit logs.'
+        setLoadError(message)
+        showToast(message, 'error')
+      })
+      .finally(() => setLoadedKey(requestKey))
+  }, [platform, orgId, page, search, method, requestKey])
 
   useEffect(() => {
     loadLogs()
@@ -90,7 +90,7 @@ export default function AuditLogs({ platform = false }: { readonly platform?: bo
         </div>
         <button
           type="button"
-          onClick={loadLogs}
+          onClick={() => setReloadKey((k) => k + 1)}
           disabled={loading}
           className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-semibold text-slate-700 hover:border-brand-teal/40 shrink-0 disabled:opacity-50"
         >
