@@ -4,7 +4,7 @@ This branch deploys the public LMS fork as a **private, synthetic, personal nonc
 
 ## Deploy the checked-out branch
 
-Use the existing `vsph-lms-personal-test` Vercel project with repository root `.`, this branch as its production branch, and Vercel Authentication enabled for the test site. Keep automatic Vercel system environment variables enabled. Vercel Services (beta) serves the Vite SPA and native Django function from the same host; the browser uses `/api`. Python 3.13 is pinned and Node 22.22.2+ or Node 24 satisfies the frontend manifest. Django static collection is automatic. The Django service explicitly installs the existing `requirements.txt` into Vercel’s service-specific Python virtual environment, because its native builder prefers `pyproject.toml` and the latter uses Poetry-only dependency metadata. The separate Celery Docker image retains its existing installation.
+Use the existing `vsph-lms-personal-test` Vercel project with repository root `.`, this branch as its production branch, and Vercel Authentication enabled for the test site. Keep automatic Vercel system environment variables enabled. Vercel Services (beta) serves the Vite SPA and native Django function from the same host; the browser uses `/api`. Python 3.13 is pinned and Node 22.22.2+ or Node 24 satisfies the frontend manifest. Django static collection is automatic. The Django service filters the existing `requirements.txt` to omit only the unused Gunicorn and Flower CLI/runtime tools, then installs the remaining requirements into Vercel’s service-specific Python virtual environment. This avoids the native builder’s Poetry-metadata dependency discovery issue and reduces the function bundle size. The separate Celery Docker image and local Docker retain the complete existing requirements.
 
 Configure Production environment variables in the Vercel project, not in Git:
 
@@ -37,7 +37,7 @@ The bootstrap refuses other account/organization data, requires a validated pass
 
 ## Worker and scheduler
 
-Vercel Daemons are a production-only beta on Hobby. The configuration initially specifies zero worker instances so the database can be seeded before processing starts. After verifying the production test deployment, set the worker instance override in the Vercel dashboard to **one** instance in Mumbai. Keep the 1 GiB resource setting and concurrency 1; this singleton runs the actual Celery worker plus embedded Beat for the demo. Stop the override when testing finishes.
+Vercel Daemons are a production-only beta on Hobby. The initial bootstrap build used zero worker instances. After the actual personal demo seed succeeded, the configuration now specifies **one** worker instance in Mumbai, with 1 GiB memory and concurrency 1; this singleton runs the actual Celery worker plus embedded Beat for the demo. Stop the worker in the Vercel dashboard when testing finishes (set its instance override to zero).
 
 Hobby includes 5 Active CPU-hours and 420 GB-hours of daemon memory monthly across the account's projects; the 1 GiB instance alone could consume the memory quota in about 17.5 days even when idle. Redis/provider quotas can run out earlier. Never upgrade to a paid plan to keep the demo running. The embedded Beat schedule is ephemeral on redeploy; daily processing is best-effort, not a reliable production schedule. Pending queued work can resume when the worker is running.
 

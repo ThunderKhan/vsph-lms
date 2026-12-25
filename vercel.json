@@ -14,7 +14,7 @@
     "api": {
       "root": ".",
       "framework": "django",
-      "installCommand": "uv pip install --python \"${VERCEL_PYTHON_VENV_PATH:-.vercel/python/services/api/.venv}/bin/python\" -r requirements.txt",
+      "installCommand": "grep -vE '^(gunicorn|flower)([<>=~!]|$)' requirements.txt > /tmp/vsph-lms-api-requirements.txt && uv pip install --python \"${VERCEL_PYTHON_VENV_PATH:-.vercel/python/services/api/.venv}/bin/python\" -r /tmp/vsph-lms-api-requirements.txt",
       "buildCommand": "python lms_core/vercel_build.py",
       "functions": {
         "lms_core/wsgi.py": {
@@ -42,7 +42,7 @@
         "--schedule=/tmp/lms-celerybeat-schedule",
         "--without-gossip", "--without-mingle"
       ],
-      "instances": { "bom1": 0 },
+      "instances": { "bom1": 1 },
       "resources": { "requests": { "memory": "1Gi" } },
       "terminationGracePeriodSeconds": 120
     }
