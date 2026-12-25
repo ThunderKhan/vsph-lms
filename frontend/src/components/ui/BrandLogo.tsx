@@ -24,16 +24,16 @@ interface BrandLogoProps {
 export default function BrandLogo({ size = 'md', iconOnly = false, className = '' }: Readonly<BrandLogoProps>) {
   if (iconOnly) {
     return (
-      <span className={`inline-flex items-center justify-center p-1.5 ${className}`}>
-        <img src={mark} alt="VSPH" className="h-7 w-7 object-contain" />
+      <span className={`inline-flex items-center justify-center select-none p-1.5 ${className}`}>
+        <img src={mark} alt="VSPH" draggable={false} className="h-7 w-7 object-contain select-none [-webkit-user-drag:none]" />
       </span>
     )
   }
 
   const s = SIZES[size]
   return (
-    <span className={`inline-flex items-center justify-center ${s.box} ${className}`}>
-      <img src={logo} alt="VSPH" className={`${s.logo} w-auto object-contain`} />
+    <span className={`inline-flex items-center justify-center select-none ${s.box} ${className}`}>
+      <img src={logo} alt="VSPH" draggable={false} className={`${s.logo} w-auto object-contain select-none [-webkit-user-drag:none]`} />
     </span>
   )
 }
