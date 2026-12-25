@@ -17,12 +17,17 @@
   inset: 0;
   content: "";
   background:
-    linear-gradient(180deg, #030918, transparent 20%, transparent 76%, #030918),
-    radial-gradient(ellipse at 93% 17%, #40a4cd, transparent 42%),
-    radial-gradient(ellipse at 12% 43%, #50c0e8, transparent 43%),
-    radial-gradient(ellipse at 90% 66%, #419fc8, transparent 46%),
-    radial-gradient(ellipse at 45% 85%, #0069c8, transparent 36%),
-    #00255a;
+    linear-gradient(180deg, #030918, transparent 17%, transparent 90%, #030918),
+    radial-gradient(ellipse 60% 42% at 42% 73%, rgb(80 192 232 / 30%), transparent 82%),
+    linear-gradient(142deg,
+      #030918 8%,
+      #071c36 35%,
+      #003a7a 49%,
+      #0069c8 55%,
+      #48b6da 63%,
+      #137ab0 72%,
+      #00255a 81%,
+      #030918 95%);
   --dot-mask: radial-gradient(circle, #000 1.8px, transparent 2.1px);
   mask-image: var(--dot-mask), var(--dot-mask);
   mask-size: 5.8px 10.0459px;
@@ -42,6 +47,23 @@
 
 .canvas[data-ready="true"] {
   opacity: 1;
+}
+
+/* Intentional crop of the same diagonal tide for the shallow mobile panel. */
+@media (max-width: 959px) {
+  .artwork::before {
+    background:
+      linear-gradient(180deg, #030918, transparent 55%),
+      radial-gradient(ellipse at 80% 72%, rgb(80 192 232 / 34%), transparent 64%),
+      linear-gradient(156deg,
+        #030918 12%,
+        #051a35 30%,
+        #003a7a 48%,
+        #0069c8 59%,
+        #48b6da 72%,
+        #146d9b 85%,
+        #00255a 100%);
+  }
 }
 
 @media (max-width: 959px), (prefers-reduced-motion: reduce) {

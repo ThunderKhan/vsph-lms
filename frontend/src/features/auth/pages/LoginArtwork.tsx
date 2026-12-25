@@ -59,26 +59,27 @@ vec2 nearestDot(vec2 grid) {
 
 float lightField(vec2 p) {
   float phase = u_phase;
-  float aspect = u_cssSize.x / u_cssSize.y;
-  float bend = TAU * (p.y - .075) / .64
-    + .54 * (sin(phase + .6) - sin(.6)) + .16 * sin(phase + p.y * 8.0);
-  float center = .53 + .43 * cos(bend) + .045 * cos(phase + p.y * 5.0)
-    + .025 * (cos(phase) - 1.0);
-  float slope = 4.22 * sin(bend) * aspect;
-  float d = (p.x - center) / sqrt(1.0 + slope * slope);
 
-  // A broad S-shaped light ribbon sweeps through a quieter secondary wave.
-  float ribbon = band(d, .135 + .045 * sin(.5 * TAU * p.y)
-    + .018 * cos(phase + p.y * 6.0));
-  float aura = band(d, .33);
-  float lowerCenter = .865 - .065 * p.x + .032 * sin(phase + p.x * 4.3);
-  float lower = band(p.y - lowerCenter, .135) * .86;
-  float crest = .78 + .13 * sin(.5 * TAU * p.y)
-    + .06 * sin(p.x * 5.1 + p.y * 7.0 + phase);
-  float wave = max(ribbon * crest + aura * .08, lower) + .19 * aura * (1.0 - ribbon);
-  wave += band(d - .25 * cos(p.y * 7.0 + phase), .25) * .10 * (1.0 - ribbon);
-  float fade = smoothstep(.01, .16, p.y) * (1.0 - smoothstep(.82, 1.0, p.y));
-  return clamp((.09 + wave * .94) * fade, 0.0, 1.0);
+  // One asymmetric tidal arc, opening into the quiet navy field above.
+  // The curve bends towards the upper right without repeating into stripes.
+  float center = .87 - .16 * p.x - .34 * p.x * p.x
+    + .04 * sin(.5 * TAU * p.x);
+  float drift = .115 * (sin(phase + .65) - sin(.65)) * (.55 + .45 * p.x);
+  float fold = .045 * (sin(phase + p.x * 3.3) - sin(p.x * 3.3));
+  float d = p.y - center - drift - fold;
+
+  // The luminous crest lives within a wider, feathered cobalt shoulder.
+  // Unequal widths and variable intensity keep the tide from feeling like wallpaper.
+  float spread = .145 + .095 * band(p.x - .29, .38);
+  float shoulderD = d + .038 + .025 * p.x;
+  float shoulder = band(shoulderD, shoulderD < 0.0 ? spread * 1.30 : spread * .73);
+  float crest = band(d - .015, .09 + .06 * band(p.x - .53, .43));
+  float aura = band(d + .10, spread * 1.65);
+  float strength = .67 + .27 * band(p.x - .57, .41)
+    + .03 * cos(phase + p.x * 4.3);
+  float wave = (shoulder * .55 + crest * .34 + aura * .15) * strength;
+  float fade = smoothstep(.01, .17, p.y) * (1.0 - smoothstep(.91, 1.0, p.y));
+  return clamp((.055 + wave) * fade, 0.0, 1.0);
 }
 
 void main() {

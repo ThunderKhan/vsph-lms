@@ -62,10 +62,34 @@
   grid-area: art;
   position: relative;
   isolation: isolate;
-  height: clamp(96px, 15svh, 132px);
+  min-height: 148px;
+  min-height: clamp(124px, 20svh, 176px);
   border-radius: var(--art-radius) var(--art-radius) 0 0;
   overflow: hidden;
   background: var(--color-vsph-navy);
+}
+
+/* The workspace identity is real text over a quiet, phase-independent scrim. */
+.artIdentity {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  padding: 18px 20px 12px;
+  color: white;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  background: linear-gradient(180deg, rgb(3 9 24 / 96%), rgb(3 9 24 / 85%));
+}
+
+.artIdentity::after {
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 32px;
+  content: "";
+  pointer-events: none;
+  background: linear-gradient(180deg, rgb(3 9 24 / 85%), transparent);
 }
 
 @supports (corner-shape: squircle) {
@@ -217,7 +241,12 @@
   }
 
   .artwork {
-    height: auto;
+    min-height: 0;
+  }
+
+  .artIdentity {
+    padding: 24px 28px 16px;
+    font-size: 0.9375rem;
   }
 
   @supports (corner-shape: squircle) {
@@ -234,9 +263,20 @@
   }
 }
 
-@media (max-width: 959px) and (max-height: 500px) {
+@media (max-width: 600px) {
+  .page {
+    align-items: start;
+    padding-block-start: clamp(16px, 5svh, 40px);
+  }
+}
+
+@media (max-width: 959px) and (max-height: 620px) {
   .artwork {
-    height: 72px;
+    min-height: 96px;
+  }
+
+  .page {
+    padding-block-start: var(--gutter);
   }
 }
 
@@ -249,6 +289,11 @@
 
   .fieldError,
   .formError {
+    color: CanvasText;
+  }
+
+  .artIdentity {
+    background: Canvas;
     color: CanvasText;
   }
 }

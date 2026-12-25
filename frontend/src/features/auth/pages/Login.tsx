@@ -252,6 +252,10 @@ export default function Login() {
   return (
     <main className={styles.page}>
       <div className={styles.composition}>
+        <div className={`${styles.panel} ${styles.artwork}`}>
+          <LoginArtwork />
+          <p className={styles.artIdentity}>{orgName}</p>
+        </div>
         <div className={`${styles.panel} ${styles.formPane}`}>
           <div className={styles.formContent}>
             <div className="flex flex-col items-start mb-5">
@@ -263,11 +267,6 @@ export default function Login() {
                 />
               ) : (
                 <BrandLogo size="md" className={styles.brandLogo} />
-              )}
-              {tenant && (
-                <p className="text-sm font-medium text-vsph-navy/70 mt-2 break-words max-w-full">
-                  {orgName}
-                </p>
               )}
             </div>
             <div className="mb-2">
@@ -380,9 +379,6 @@ export default function Login() {
               </div>
             </form>
           </div>
-        </div>
-        <div className={`${styles.panel} ${styles.artwork}`} aria-hidden="true">
-          <LoginArtwork />
         </div>
       </div>
 
