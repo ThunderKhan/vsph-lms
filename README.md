@@ -463,7 +463,7 @@ docker run -d -p 8000:8000 --env-file .env tutorloom-backend
 
 - Set `DEBUG=False`, a strong `SECRET_KEY`, and explicit `ALLOWED_HOSTS`, `FRONTEND_URL` and `CSRF_TRUSTED_ORIGINS`.
 - Use `USE_S3=True` for uploads and SES credentials for email.
-- Run a Celery worker next to the web process. Schedule `analytics.tasks.calculate_daily_analytics` yourself; no beat schedule ships with the project.
+- Run a Celery worker next to the web process. Run exactly one Celery beat scheduler (or an equivalent external scheduler, not both). The bundled schedule queues `analytics.tasks.calculate_daily_analytics` at 00:05 UTC. For local development only, use `docker compose --profile scheduled up --build`; the default stack does not launch beat. In production, choose and monitor a singleton scheduler and alert on stale daily snapshots.
 - The web frontend is a static Vite build (`npm run build` in `frontend/`) that you deploy separately.
 
 ---
