@@ -14,7 +14,7 @@
     "api": {
       "root": ".",
       "framework": "django",
-      "buildCommand": "python -m lms_core.vercel_build",
+      "buildCommand": "python lms_core/vercel_build.py",
       "functions": {
         "lms_core/wsgi.py": {
           "maxDuration": 60,
