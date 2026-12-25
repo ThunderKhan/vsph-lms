@@ -40,6 +40,17 @@ path = [
 SPDX-FileCopyrightText = "2026 Pace Wisdom Solutions Pvt. Ltd."
 SPDX-License-Identifier = "LicenseRef-PaceWisdom-Trademark"
 
+# Existing VSPH vector artwork (unmodified), from the Leads project:
+# https://github.com/ThunderKhan/vsph-leads/tree/d6ce66494abba6b65b9b0e97e19ef551fdfae34c/frontend/public/branding
+# The source SVGs carry no affirmative copyright notice or general license.
+[[annotations]]
+path = [
+    "frontend/public/branding/vsph-logo.svg",
+    "frontend/public/branding/vsph-mark.svg",
+]
+SPDX-FileCopyrightText = "NOASSERTION"
+SPDX-License-Identifier = "LicenseRef-VSPH-Brand"
+
 # Written by the Flutter tool, not by this project: the plugin registrants are
 # regenerated on every build, and these are the template's own icons — the
 # `flutter_launcher_icons` block in pubspec.yaml configures Android and iOS
