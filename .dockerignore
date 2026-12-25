@@ -28,3 +28,8 @@ conftest.py
 sonar-project.properties
 docs/
 scripts/
+
+# Backend images do not need the agent skill catalog, web source, or mobile source.
+.agents/
+frontend/
+student_mobile_app/

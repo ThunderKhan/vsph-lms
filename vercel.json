@@ -1,0 +1,49 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "web": {
+      "root": "frontend",
+      "framework": "vite",
+      "installCommand": "npm ci",
+      "buildCommand": "npm run build",
+      "outputDirectory": "dist",
+      "rewrites": [
+        { "source": "/(.*)", "destination": "/index.html" }
+      ]
+    },
+    "api": {
+      "root": ".",
+      "framework": "django",
+      "buildCommand": "python -m lms_core.vercel_build",
+      "functions": {
+        "lms_core/wsgi.py": {
+          "maxDuration": 60,
+          "excludeFiles": "{.agents/**,frontend/**,student_mobile_app/**,**/tests/**,**/test_*.py,.github/**,**/__pycache__/**}"
+        }
+      }
+    }
+  },
+  "rewrites": [
+    { "source": "/api/:path*", "destination": { "service": "api" } },
+    { "source": "/admin/:path*", "destination": { "service": "api" } },
+    { "source": "/static/:path*", "destination": { "service": "api" } },
+    { "source": "/media/:path*", "destination": { "service": "api" } },
+    { "source": "/auth/change-password/", "destination": { "service": "api" } },
+    { "source": "/(.*)", "destination": { "service": "web" } }
+  ],
+  "daemons": {
+    "worker": {
+      "root": ".",
+      "entrypoint": "Dockerfile",
+      "command": [
+        "celery", "-A", "lms_core", "worker", "--loglevel=INFO",
+        "--pool=prefork", "--concurrency=1", "--beat",
+        "--schedule=/tmp/lms-celerybeat-schedule",
+        "--without-gossip", "--without-mingle"
+      ],
+      "instances": { "bom1": 0 },
+      "resources": { "requests": { "memory": "1Gi" } },
+      "terminationGracePeriodSeconds": 120
+    }
+  }
+}
