@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Pace Wisdom Solutions Pvt. Ltd.
 // SPDX-License-Identifier: Apache-2.0
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Eye,
@@ -23,7 +23,6 @@ import {
 } from "@/lib/auth";
 import { ROLE_PATHS } from "@/lib/constants";
 import { clearActAs } from "@/lib/actAs";
-import { showToast } from "@/lib/toastApi";
 import { isValidEmail } from "@/lib/validation";
 import { appendLoginAudit } from "@/lib/auditLog";
 import { loginApi } from "@/lib/api/auth";
@@ -41,6 +40,15 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<{
+    email?: string;
+    password?: string;
+  }>({});
+  const [formError, setFormError] = useState("");
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const invalidFocus = useRef<"email" | "password" | null>(null);
+  const submissionPending = useRef(false);
   const [roleChoice, setRoleChoice] = useState<null | {
     id: string;
     email: string;
@@ -53,8 +61,27 @@ export default function Login() {
   // user belongs to more than one org) pick which organization to enter.
   const [step, setStep] = useState<"role" | "org">("role");
   const [selectedRole, setSelectedRole] = useState<UserRole | null>(null);
+  const stepHeadingRef = useRef<HTMLHeadingElement>(null);
+  const previousStep = useRef<"role" | "org" | null>(null);
 
   const trimmedEmail = email.trim();
+
+  // Focus after the error descriptions have entered the DOM.
+  useEffect(() => {
+    if (invalidFocus.current === null) return;
+    const field = invalidFocus.current === "email" ? emailRef : passwordRef;
+    invalidFocus.current = null;
+    field.current?.focus();
+  }, [fieldErrors]);
+
+  // The dialog stays mounted when choosing a role opens organization selection.
+  // Restore meaningful focus when the previously focused choice disappears.
+  useEffect(() => {
+    if (roleChoice && previousStep.current !== null && previousStep.current !== step) {
+      stepHeadingRef.current?.focus();
+    }
+    previousStep.current = roleChoice ? step : null;
+  }, [roleChoice, step]);
 
   // Commit the chosen role (and, when relevant, the chosen org) and enter the app.
   const finalizeLogin = (role: UserRole, org?: StoredOrganization) => {
@@ -136,15 +163,18 @@ export default function Login() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!trimmedEmail || !password.trim()) {
-      showToast("Please enter email and password.", "warning");
-      return;
-    }
-    if (!isValidEmail(trimmedEmail)) {
-      showToast("Enter a valid email address.", "warning");
-      return;
-    }
+    if (submissionPending.current) return;
 
+    const errors: typeof fieldErrors = {};
+    if (!trimmedEmail) errors.email = "Enter your email address.";
+    else if (!isValidEmail(trimmedEmail) || emailRef.current?.validity.typeMismatch) errors.email = "Enter a valid email address.";
+    if (!password.trim()) errors.password = "Enter your password.";
+    setFormError("");
+    invalidFocus.current = errors.email ? "email" : errors.password ? "password" : null;
+    setFieldErrors(errors);
+    if (errors.email || errors.password) return;
+
+    submissionPending.current = true;
     setLoading(true);
     try {
       // Call real backend login API
@@ -205,13 +235,12 @@ export default function Login() {
       const basePath = ROLE_PATHS[defaultRole] || "/student";
       window.location.replace(`${basePath}/home`);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Login failed.", "error");
+      setFormError(err instanceof Error && err.message ? err.message : "Login failed. Please try again.");
     } finally {
+      submissionPending.current = false;
       setLoading(false);
     }
   };
-
-  const isSubmitDisabled = loading;
 
   const roleLabel = (r: string): string => {
     if (r === "superadmin") return "Super Admin";
@@ -221,35 +250,36 @@ export default function Login() {
   };
 
   return (
-    <div className={styles.page}>
-      <div className={styles.formPane}>
-        <div className={`${styles.card} w-full max-w-md bg-white border border-vsph-grey p-6 sm:p-8`}>
+    <main className={styles.page}>
+      <div className={`${styles.panel} ${styles.formPane}`}>
+        <div className={styles.formContent}>
           <div className="flex flex-col items-start mb-6">
             {tenant?.logo_url ? (
               <img
                 src={tenant.logo_url}
-                alt={orgName}
+                alt=""
                 className="h-10 max-w-full object-contain"
               />
             ) : (
               <BrandLogo size="md" className={styles.brandLogo} />
             )}
             {tenant && (
-              <p className="text-sm font-medium text-vsph-navy/70 mt-2">
+              <p className="text-sm font-medium text-vsph-navy/70 mt-2 break-words max-w-full">
                 {orgName}
               </p>
             )}
           </div>
-          <div className="mb-8">
-            <h1 className="text-[30px] leading-tight tracking-tight font-bold text-vsph-navy">
-              Welcome back
+          <div className="mb-7">
+            <h1 id="login-title" className="text-[30px] leading-tight tracking-tight font-bold text-vsph-navy">
+              Welcome Back!
             </h1>
-            <p className="mt-2 text-sm leading-relaxed text-vsph-navy/70">
+            <p className="mt-2 text-[15px] leading-relaxed text-vsph-navy/70">
               Sign in to your learning workspace.
             </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-5">
+          <form noValidate onSubmit={handleSubmit} aria-labelledby="login-title" className={styles.form}>
+            <p className="text-xs leading-relaxed text-vsph-navy/70">Both fields are required.</p>
             <div className="grid gap-1.5">
               <label
                 htmlFor="email"
@@ -258,14 +288,26 @@ export default function Login() {
                 Email
               </label>
               <input
+                ref={emailRef}
                 id="email"
+                name="email"
                 type="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (fieldErrors.email) setFieldErrors((previous) => ({ ...previous, email: undefined }));
+                  if (formError) setFormError("");
+                }}
                 placeholder="name@example.com"
-                className="w-full min-h-12 rounded-lg border border-vsph-navy/50 bg-white px-3.5 py-2.5 text-base text-vsph-navy placeholder:text-vsph-navy/70 transition-colors focus-visible:outline-none focus-visible:border-vsph-core-blue focus-visible:ring-2 focus-visible:ring-vsph-core-blue disabled:opacity-60"
-                autoComplete="email"
+                className={`${styles.input} w-full min-h-12 rounded-lg bg-white px-3.5 py-2.5 text-base text-vsph-navy placeholder:text-vsph-navy/70`}
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                required
+                aria-invalid={fieldErrors.email ? true : undefined}
+                aria-describedby={fieldErrors.email ? "login-email-error" : undefined}
               />
+              <p id="login-email-error" className={styles.fieldError} aria-live="polite">{fieldErrors.email}</p>
             </div>
             <div className={styles.passwordField}>
               <label
@@ -276,19 +318,30 @@ export default function Login() {
               </label>
               <div className={`${styles.passwordInput} relative`}>
                 <input
+                  ref={passwordRef}
                   id="password"
+                  name="password"
                   type={showPassword ? "text" : "password"}
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full min-h-12 rounded-lg border border-vsph-navy/50 bg-white pl-3.5 pr-13 py-2.5 text-base text-vsph-navy transition-colors focus-visible:outline-none focus-visible:border-vsph-core-blue focus-visible:ring-2 focus-visible:ring-vsph-core-blue disabled:opacity-60"
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (fieldErrors.password) setFieldErrors((previous) => ({ ...previous, password: undefined }));
+                    if (formError) setFormError("");
+                  }}
+                  className={`${styles.input} w-full min-h-12 rounded-lg bg-white pl-3.5 pr-13 py-2.5 text-base text-vsph-navy`}
                   autoComplete="current-password"
+                  required
+                  aria-invalid={fieldErrors.password ? true : undefined}
+                  aria-describedby={fieldErrors.password ? "login-password-error" : undefined}
                 />
                 <button
                   type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-0.5 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-md text-vsph-navy/70 transition-colors hover:text-vsph-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vsph-core-blue"
-                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  onClick={() => setShowPassword((visible) => !visible)}
+                  className="absolute right-0.5 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-md text-vsph-navy/70 hover:text-vsph-navy"
+                  aria-label="Show password"
                   aria-pressed={showPassword}
+                  aria-controls="password"
+                  title={showPassword ? "Hide password" : "Show password"}
                 >
                   {showPassword ? (
                     <EyeOff className="h-5 w-5" aria-hidden="true" />
@@ -299,31 +352,36 @@ export default function Login() {
               </div>
               <Link
                 to="/forgot-password"
-                className={`${styles.recoveryLink} inline-flex min-h-6 items-center rounded-sm text-right text-sm font-medium text-vsph-core-blue transition-colors hover:text-vsph-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vsph-core-blue`}
+                className={`${styles.recoveryLink} inline-flex min-h-11 items-center rounded-sm text-right text-sm font-medium text-vsph-core-blue underline underline-offset-2 hover:text-vsph-navy`}
               >
                 Forgot password?
               </Link>
+              <p id="login-password-error" className={`${styles.fieldError} ${styles.passwordError}`} aria-live="polite">{fieldErrors.password}</p>
             </div>
 
-            <button
-              type="submit"
-              disabled={isSubmitDisabled}
-              aria-busy={loading || undefined}
-              className="inline-flex w-full min-h-12 items-center justify-center gap-2 rounded-lg bg-vsph-navy px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-vsph-core-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vsph-core-blue disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {loading ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  Signing in
-                </>
-              ) : (
-                "Sign in"
-              )}
-            </button>
+            <div className={styles.submitGroup}>
+              <div className={styles.formError} role="alert">{formError}</div>
+              <button
+                type="submit"
+                aria-disabled={loading || undefined}
+                aria-busy={loading || undefined}
+                className={`${styles.submitButton} inline-flex w-full min-h-12 items-center justify-center gap-2 rounded-lg bg-vsph-navy px-4 py-2.5 text-sm font-semibold text-white`}
+              >
+                {loading ? (
+                  <>
+                    <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />
+                    Signing in
+                  </>
+                ) : (
+                  "Sign in"
+                )}
+              </button>
+              <div role="status" className="sr-only">{loading ? "Signing in. Please wait." : ""}</div>
+            </div>
           </form>
         </div>
       </div>
-      <div className={styles.artwork}>
+      <div className={`${styles.panel} ${styles.artwork}`} aria-hidden="true">
         <LoginArtwork />
       </div>
 
@@ -332,6 +390,9 @@ export default function Login() {
         open={!!roleChoice}
         onClose={handleDismissContinue}
         maxWidth="max-w-sm"
+        ariaLabelledBy="login-workspace-heading"
+        ariaDescribedBy="login-workspace-description"
+        className={styles.roleDialog}
       >
         {roleChoice ? (
           <div>
@@ -344,10 +405,10 @@ export default function Login() {
                   <ShieldCheck className="h-6 w-6 text-white" />
                 )}
               </div>
-              <h2 className="text-lg font-bold text-vsph-navy">
+              <h2 ref={stepHeadingRef} tabIndex={-1} id="login-workspace-heading" className="text-lg font-bold text-vsph-navy">
                 {step === "org" ? "Select organization" : "Continue as"}
               </h2>
-              <p className="text-sm text-vsph-navy/60 mt-1">
+              <p id="login-workspace-description" className="text-sm text-vsph-navy/70 mt-1">
                 {step === "org" ? (
                   "Choose which organization you want to enter."
                 ) : (
@@ -378,7 +439,7 @@ export default function Login() {
                   > = {
                     superadmin: {
                       icon: <ShieldCheck className="h-5 w-5" />,
-                      color: "text-indigo-600",
+                      color: "text-indigo-700",
                       bg: "bg-indigo-50",
                       border: "border-indigo-200",
                       desc: "Manage organizations across the platform",
@@ -392,14 +453,14 @@ export default function Login() {
                     },
                     trainer: {
                       icon: <BookOpen className="h-5 w-5" />,
-                      color: "text-amber-600",
+                      color: "text-amber-800",
                       bg: "bg-amber-50",
                       border: "border-amber-200",
                       desc: "Teach courses and track learner progress",
                     },
                     student: {
                       icon: <GraduationCap className="h-5 w-5" />,
-                      color: "text-emerald-600",
+                      color: "text-emerald-800",
                       bg: "bg-emerald-50",
                       border: "border-emerald-200",
                       desc: "Access your courses and assessments",
@@ -450,7 +511,7 @@ export default function Login() {
                   <button
                     type="button"
                     onClick={() => setStep("role")}
-                    className="mt-1 inline-flex items-center gap-1.5 rounded-sm text-sm font-medium text-vsph-navy/60 transition-colors hover:text-vsph-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vsph-core-blue"
+                    className="mt-1 inline-flex min-h-11 items-center gap-1.5 rounded-sm text-sm font-medium text-vsph-navy/70 transition-colors hover:text-vsph-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vsph-core-blue"
                   >
                     <ArrowLeft className="h-4 w-4" />
                     Back to roles
@@ -461,6 +522,6 @@ export default function Login() {
           </div>
         ) : null}
       </Modal>
-    </div>
+    </main>
   );
 }

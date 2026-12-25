@@ -30,18 +30,26 @@ import Login from './Login'
 describe('Login', () => {
   it('renders the welcome message and accessible, empty credential fields', () => {
     render(<MemoryRouter><Login /></MemoryRouter>)
-    expect(screen.getByRole('heading', { level: 1, name: 'Welcome back' })).toBeVisible()
+    expect(screen.getByRole('heading', { level: 1, name: 'Welcome Back!' })).toBeVisible()
     expect(screen.getByText('Sign in to your learning workspace.')).toBeVisible()
+    expect(screen.getByRole('main')).toBeInTheDocument()
+    expect(screen.getByRole('form', { name: 'Welcome Back!' })).toHaveAttribute('novalidate')
 
     const email = screen.getByLabelText(/^email$/i)
     expect(email).toHaveAttribute('type', 'email')
     expect(email).toHaveAttribute('placeholder', 'name@example.com')
-    expect(email).toHaveAttribute('autocomplete', 'email')
+    expect(email).toHaveAttribute('autocomplete', 'username')
+    expect(email).toHaveAttribute('name', 'email')
+    expect(email).toHaveAttribute('spellcheck', 'false')
+    expect(email).toHaveAttribute('autocapitalize', 'none')
+    expect(email).toBeRequired()
     expect(email).toHaveValue('')
 
     const password = screen.getByLabelText(/^password$/i)
     expect(password).toHaveAttribute('type', 'password')
     expect(password).toHaveAttribute('autocomplete', 'current-password')
+    expect(password).toHaveAttribute('name', 'password')
+    expect(password).toBeRequired()
     expect(password).not.toHaveAttribute('placeholder')
     expect(password).toHaveValue('')
 

@@ -3,39 +3,51 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-.card {
-  --card-radius: 16px;
-  border-radius: var(--card-radius);
-  box-shadow: 2px 4px 12px rgb(0 0 0 / 8%);
-}
-
-@supports (corner-shape: squircle) {
-  .card {
-    /* Match the round fallback's diagonal inset with a continuous corner. */
-    border-radius: calc(var(--card-radius) * 1.840896415);
-    corner-shape: squircle;
-  }
-}
-
 .page {
+  --gutter: clamp(12px, 1.8vw, 24px);
   display: grid;
   min-height: 100%;
   min-height: 100svh;
   grid-template-areas:
     "art"
     "form";
-  grid-template-rows: auto 1fr;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 32rem);
+  grid-template-rows: auto auto;
+  justify-content: center;
+  align-content: center;
+  gap: var(--gutter);
+  padding: var(--gutter);
   background: var(--color-vsph-grey);
+}
+
+.panel {
+  --panel-radius: 16px;
+  min-width: 0;
+  border-radius: var(--panel-radius);
+}
+
+@supports (corner-shape: squircle) {
+  .panel {
+    /* Match the round fallback's diagonal inset with a continuous corner. */
+    border-radius: calc(var(--panel-radius) * 1.840896415);
+    corner-shape: squircle;
+  }
 }
 
 .formPane {
   grid-area: form;
-  display: flex;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  border: 1px solid var(--color-vsph-grey);
+  background: white;
+  box-shadow: 2px 4px 12px rgb(0 0 0 / 8%);
+}
+
+.formContent {
+  width: 100%;
+  max-width: 24rem;
   min-width: 0;
-  align-items: center;
-  justify-content: center;
-  padding: 24px 16px 32px;
 }
 
 .brandLogo {
@@ -46,25 +58,45 @@
   grid-area: art;
   position: relative;
   isolation: isolate;
-  height: clamp(96px, 16svh, 140px);
-  margin: 12px 16px 0;
-  border-radius: 16px;
+  height: clamp(88px, 14svh, 120px);
   overflow: hidden;
   background: var(--color-vsph-navy);
 }
 
+.form {
+  display: grid;
+  gap: 16px;
+}
+
+.input {
+  border: 1px solid rgb(0 37 90 / 50%);
+  border-color: color-mix(in srgb, var(--color-vsph-navy) 50%, white);
+}
+
+.input[aria-invalid="true"] {
+  border-color: #b91c1c;
+}
+
+.form :is(button, input, a):focus-visible,
+.roleDialog :is(button, a):focus-visible {
+  outline: 2px solid var(--color-vsph-core-blue);
+  outline-offset: 2px;
+}
+
 .passwordField {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   grid-template-areas:
     "label recovery"
-    "input input";
+    "input input"
+    "error error";
   gap: 6px 8px;
   align-items: center;
 }
 
 .passwordField > label {
   grid-area: label;
+  overflow-wrap: anywhere;
 }
 
 .passwordInput {
@@ -75,28 +107,101 @@
 .recoveryLink {
   grid-area: recovery;
   justify-self: end;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
-@media (min-width: 900px) {
+.fieldError,
+.formError {
+  color: #991b1b;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* Keep live regions mounted but out of the layout while empty. */
+.fieldError:empty,
+.formError:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.passwordError {
+  grid-area: error;
+}
+
+.submitGroup {
+  display: grid;
+  gap: 12px;
+}
+
+.formError:not(:empty) {
+  border: 1px solid #b91c1c;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #fef2f2;
+}
+
+.submitButton:not([aria-disabled="true"]):hover {
+  background: var(--color-vsph-core-blue);
+}
+
+.submitButton[aria-disabled="true"] {
+  cursor: wait;
+  background: var(--color-vsph-navy);
+}
+
+@media (min-width: 960px) {
   .page {
     grid-template-areas: "art form";
-    grid-template-rows: minmax(0, 1fr);
-    grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
+    grid-template-rows: minmax(min-content, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: stretch;
   }
 
   .formPane {
-    padding: 40px 32px;
+    padding: clamp(24px, 3vw, 48px);
   }
 
   .artwork {
     height: auto;
-    border-radius: 20px;
-    margin: 12px 0 12px 12px;
   }
 }
 
-@media (max-width: 899px) and (max-height: 500px) {
+@media (max-width: 959px) and (max-height: 500px) {
   .artwork {
     height: 72px;
+  }
+}
+
+@media (forced-colors: active) {
+  .form :is(button, input, a):focus-visible,
+  .roleDialog :is(button, a):focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  .fieldError,
+  .formError {
+    color: CanvasText;
+  }
+}
+
+.roleDialog button[aria-label="Close"] {
+  display: grid;
+  min-width: 44px;
+  min-height: 44px;
+  place-items: center;
+  color: var(--color-vsph-navy);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .roleDialog :global(.animate-slide-down) {
+    animation: none;
   }
 }

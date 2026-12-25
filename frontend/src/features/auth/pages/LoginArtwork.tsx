@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Pace Wisdom Solutions Pvt. Ltd.
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import styles from "./LoginArtwork.module.css";
 
 const VERTEX_SHADER = `
@@ -61,8 +61,9 @@ float lightField(vec2 p) {
   float phase = u_phase;
   float aspect = u_cssSize.x / u_cssSize.y;
   float bend = TAU * (p.y - .075) / .64
-    + .28 * sin(phase) + .16 * sin(phase + p.y * 8.0);
-  float center = .53 + .43 * cos(bend) + .045 * cos(phase + p.y * 5.0);
+    + .54 * (sin(phase + .6) - sin(.6)) + .16 * sin(phase + p.y * 8.0);
+  float center = .53 + .43 * cos(bend) + .045 * cos(phase + p.y * 5.0)
+    + .025 * (cos(phase) - 1.0);
   float slope = 4.22 * sin(bend) * aspect;
   float d = (p.x - center) / sqrt(1.0 + slope * slope);
 
@@ -179,17 +180,16 @@ function createScene(canvas: HTMLCanvasElement): Scene | null {
   return { gl, program, buffer, phase, cssSize, pixelRatio };
 }
 
-const CYCLE_MS = 10_000;
+// A single decorative sweep settles in under five seconds, without requiring
+// a pause control (WCAG 2.2.2). The hard deadline also covers slow frames.
+const MOTION_MS = 4_100;
+const HARD_STOP_MS = 4_600;
 const FRAME_INTERVAL = 1000 / 30;
 const MAX_DPR = 1.5;
 const MAX_PIXELS = 1_200_000;
-type MotionState = "unavailable" | "playing" | "paused";
 
 export default function LoginArtwork() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const pausedRef = useRef(false);
-  const syncRef = useRef<(() => void) | null>(null);
-  const [motion, setMotion] = useState<MotionState>("unavailable");
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -198,30 +198,43 @@ export default function LoginArtwork() {
       return;
     }
 
-    const desktop = window.matchMedia("(min-width: 900px)");
+    const desktop = window.matchMedia("(min-width: 960px)");
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     if (typeof desktop.addEventListener !== "function" ||
         typeof reducedMotion.addEventListener !== "function") return;
 
+    const startTime = performance.now();
+    let settled = !desktop.matches || reducedMotion.matches || document.hidden;
     let scene: Scene | null = null;
-    let visible = false;
+    let visible: boolean | null = null;
     let failed = false;
     let contextLost = false;
     let hasFrame = false;
     let width = 0;
     let height = 0;
-    let elapsed = 0;
+    let renderedWidth = 0;
+    let renderedHeight = 0;
+    let lastPhase = 0;
     let lastDraw: number | null = null;
     let frame: number | null = null;
+    let hardStop: number | null = null;
 
     const supported = () => desktop.matches && !reducedMotion.matches && !failed && !contextLost;
-    const canRender = () => supported() && !pausedRef.current && visible &&
+    const canRender = () => supported() && visible === true &&
       !document.hidden && width > 0 && height > 0;
 
-    const stop = () => {
+    const stopFrame = () => {
       if (frame !== null) window.cancelAnimationFrame(frame);
       frame = null;
-      lastDraw = null;
+    };
+
+    // Once settled, nothing (including returning to the tab or viewport)
+    // restarts the motion during this mount.
+    const settle = () => {
+      settled = true;
+      stopFrame();
+      if (hardStop !== null) window.clearTimeout(hardStop);
+      hardStop = null;
     };
 
     const showFrame = () => {
@@ -232,74 +245,95 @@ export default function LoginArtwork() {
       delete canvas.dataset.ready;
     };
 
-    const draw = (now: number) => {
+    const frameSize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR, Math.sqrt(MAX_PIXELS / (width * height)));
+      const pixelWidth = Math.max(1, Math.floor(width * dpr));
+      const pixelHeight = Math.max(1, Math.floor(height * dpr));
+      const changed = width !== renderedWidth || height !== renderedHeight ||
+        canvas.width !== pixelWidth || canvas.height !== pixelHeight;
+      return { pixelWidth, pixelHeight, changed };
+    };
+
+    const schedule = () => {
+      if (frame === null) frame = window.requestAnimationFrame(draw);
+    };
+
+    const draw = (timestamp: number) => {
       frame = null;
       if (!canRender()) {
-        stop();
+        settle();
         return;
       }
 
-      if (lastDraw !== null && now - lastDraw < FRAME_INTERVAL - 1) {
-        frame = window.requestAnimationFrame(draw);
+      const now = Math.max(timestamp, performance.now());
+      if (now - startTime >= HARD_STOP_MS) settle();
+      const { pixelWidth, pixelHeight, changed } = frameSize();
+      if (settled && hasFrame && !changed) return;
+
+      if (!settled && lastDraw !== null && now - lastDraw < FRAME_INTERVAL - 1 &&
+          now - startTime < MOTION_MS) {
+        schedule();
         return;
       }
 
       if (!scene) scene = createScene(canvas);
       if (!scene) {
         failed = true;
+        settle();
         hideFrame();
-        setMotion("unavailable");
         return;
       }
 
+      // Compilation or setup can consume part of the wall-clock budget.
+      // Never advance an animated phase after the hard deadline.
+      const renderTime = Math.max(now, performance.now());
+      if (renderTime - startTime >= HARD_STOP_MS) settle();
+      if (settled && hasFrame && !changed) return;
+      const progress = Math.min(1, Math.max(0, (renderTime - startTime) / MOTION_MS));
+      const eased = progress * progress * (3 - 2 * progress);
+      const phaseValue = settled ? lastPhase : eased * Math.PI * 2;
+
       const { gl, phase, cssSize, pixelRatio } = scene;
-      const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR, Math.sqrt(MAX_PIXELS / (width * height)));
-      const pixelWidth = Math.max(1, Math.floor(width * dpr));
-      const pixelHeight = Math.max(1, Math.floor(height * dpr));
       if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
       if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
-
-      // Keep animation time local to visible frames, with no jump after suspension.
-      if (lastDraw !== null) elapsed = (elapsed + Math.min(now - lastDraw, 100)) % CYCLE_MS;
-      lastDraw = now;
-
       gl.viewport(0, 0, pixelWidth, pixelHeight);
-      gl.uniform1f(phase, elapsed / CYCLE_MS * Math.PI * 2);
+      gl.uniform1f(phase, phaseValue);
       gl.uniform2f(cssSize, width, height);
       gl.uniform1f(pixelRatio, Math.min(pixelWidth / width, pixelHeight / height));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-      if (!hasFrame) {
-        hasFrame = true;
-        showFrame();
-        setMotion("playing");
-      }
-      frame = window.requestAnimationFrame(draw);
+      lastPhase = phaseValue;
+      lastDraw = renderTime;
+      renderedWidth = width;
+      renderedHeight = height;
+      hasFrame = true;
+      showFrame();
+
+      if (progress === 1) settle();
+      if (!settled) schedule();
     };
 
     const sync = () => {
-      if (!supported()) {
-        stop();
-        hideFrame();
-        setMotion("unavailable");
+      if (!supported() || visible === false || document.hidden ||
+          performance.now() - startTime >= HARD_STOP_MS) settle();
+
+      if (!supported()) hideFrame();
+      if (!canRender()) {
+        stopFrame();
         return;
       }
 
       showFrame();
-      if (pausedRef.current) {
-        stop();
-        setMotion("paused");
-      } else {
-        if (hasFrame) setMotion("playing");
-        if (!canRender()) stop();
-        else if (frame === null) frame = window.requestAnimationFrame(draw);
-      }
+      // After settlement, resizing can redraw the frozen phase at the new
+      // resolution. No continuous requestAnimationFrame loop remains.
+      if (!settled || !hasFrame || frameSize().changed) schedule();
     };
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
       width = rect.width;
       height = rect.height;
+      if (width <= 0 || height <= 0) settle();
       sync();
     };
 
@@ -317,12 +351,13 @@ export default function LoginArtwork() {
       sync();
     };
 
-    // Do not allocate a GL context until the art is visible and permitted to move.
+    // No GL context until a visible desktop panel permits a rendered frame.
     const intersection = new IntersectionObserver(([entry]) => {
       visible = entry?.isIntersecting ?? false;
       sync();
     });
     const size = new ResizeObserver(resize);
+    if (!settled) hardStop = window.setTimeout(settle, HARD_STOP_MS);
     intersection.observe(canvas);
     size.observe(canvas);
     canvas.addEventListener("webglcontextlost", onContextLost);
@@ -331,11 +366,9 @@ export default function LoginArtwork() {
     desktop.addEventListener("change", sync);
     reducedMotion.addEventListener("change", sync);
     window.addEventListener("resize", resize);
-    syncRef.current = sync;
 
     return () => {
-      stop();
-      syncRef.current = null;
+      settle();
       hideFrame();
       intersection.disconnect();
       size.disconnect();
@@ -352,19 +385,9 @@ export default function LoginArtwork() {
     };
   }, []);
 
-  const toggleMotion = () => {
-    pausedRef.current = !pausedRef.current;
-    syncRef.current?.();
-  };
-
   return (
-    <div className={styles.artwork}>
+    <div className={styles.artwork} aria-hidden="true">
       <canvas ref={canvasRef} className={styles.canvas} aria-hidden="true" />
-      {motion !== "unavailable" && (
-        <button type="button" className={styles.motionButton} onClick={toggleMotion}>
-          {motion === "playing" ? "Pause motion" : "Play motion"}
-        </button>
-      )}
     </div>
   );
 }

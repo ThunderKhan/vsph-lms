@@ -44,34 +44,8 @@
   opacity: 1;
 }
 
-.motionButton {
-  position: absolute;
-  right: 1.25rem;
-  bottom: 1.25rem;
-  min-height: 44px;
-  padding: 0.5rem 0.875rem;
-  border: 1px solid rgb(255 255 255 / 28%);
-  border-radius: 8px;
-  background: rgb(1 19 62 / 75%);
-  color: white;
-  font: inherit;
-  font-size: 0.75rem;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.motionButton:hover {
-  background: #01133e;
-}
-
-.motionButton:focus-visible {
-  outline: 2px solid white;
-  outline-offset: 3px;
-}
-
-@media (max-width: 899px), (prefers-reduced-motion: reduce) {
-  .canvas,
-  .motionButton {
+@media (max-width: 959px), (prefers-reduced-motion: reduce) {
+  .canvas {
     display: none;
   }
 }
