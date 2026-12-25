@@ -14,6 +14,7 @@
     "api": {
       "root": ".",
       "framework": "django",
+      "installCommand": "uv pip install --python \"${VERCEL_PYTHON_VENV_PATH:-.vercel/python/services/api/.venv}/bin/python\" -r requirements.txt",
       "buildCommand": "python lms_core/vercel_build.py",
       "functions": {
         "lms_core/wsgi.py": {

@@ -4,7 +4,7 @@ This branch deploys the public LMS fork as a **private, synthetic, personal nonc
 
 ## Deploy the checked-out branch
 
-Use the existing `vsph-lms-personal-test` Vercel project with repository root `.`, this branch as its production branch, and Vercel Authentication enabled for the test site. Keep automatic Vercel system environment variables enabled. Vercel Services (beta) serves the Vite SPA and native Django function from the same host; the browser uses `/api`. Python 3.13 is pinned and Node 22.22.2+ or Node 24 satisfies the frontend manifest. Django static collection is automatic.
+Use the existing `vsph-lms-personal-test` Vercel project with repository root `.`, this branch as its production branch, and Vercel Authentication enabled for the test site. Keep automatic Vercel system environment variables enabled. Vercel Services (beta) serves the Vite SPA and native Django function from the same host; the browser uses `/api`. Python 3.13 is pinned and Node 22.22.2+ or Node 24 satisfies the frontend manifest. Django static collection is automatic. The Django service explicitly installs the existing `requirements.txt` into Vercel’s service-specific Python virtual environment, because its native builder prefers `pyproject.toml` and the latter uses Poetry-only dependency metadata. The separate Celery Docker image retains its existing installation.
 
 Configure Production environment variables in the Vercel project, not in Git:
 
