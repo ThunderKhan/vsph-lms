@@ -27,13 +27,13 @@ uniform vec2 u_cssSize;
 uniform float u_pixelRatio;
 
 const float TAU = 6.28318530718;
-const float PITCH = 8.5;
+const float PITCH = 5.8;
 const float ROW = .866025404;
 const vec3 INK = vec3(3., 9., 24.) / 255.;
 const vec3 NAVY = vec3(0., 37., 90.) / 255.;
 const vec3 COBALT = vec3(0., 105., 200.) / 255.;
 const vec3 CYAN = vec3(80., 192., 232.) / 255.;
-const vec3 ICE = vec3(212., 250., 255.) / 255.;
+const vec3 ICE = vec3(155., 222., 245.) / 255.;
 
 float band(float distance, float width) {
   float z = distance / width;
@@ -89,14 +89,14 @@ void main() {
   float light = lightField(samplePoint);
 
   // Radius remains uniform within each cell, forming a true halftone.
-  float radius = mix(.055, .49, pow(light, .83));
+  float radius = mix(.055, .46, pow(light, .86));
   float aa = .6 / (u_pixelRatio * PITCH);
   float coverage = 1.0 - smoothstep(radius - aa, radius + aa, distance(grid, center));
-  vec3 dotColor = mix(NAVY, COBALT, smoothstep(.08, .38, light));
-  dotColor = mix(dotColor, CYAN, smoothstep(.36, .78, light));
-  dotColor = mix(dotColor, ICE, smoothstep(.78, 1.0, light) * .52);
-  float opacity = smoothstep(.008, .24, light);
-  vec3 background = mix(INK, NAVY, light * .12);
+  vec3 dotColor = mix(NAVY, COBALT, smoothstep(.08, .48, light));
+  dotColor = mix(dotColor, CYAN, smoothstep(.40, .85, light));
+  dotColor = mix(dotColor, ICE, smoothstep(.84, 1.0, light) * .36);
+  float opacity = smoothstep(.008, .24, light) * (.92 + .08 * light);
+  vec3 background = mix(INK, NAVY, light * .16);
   gl_FragColor = vec4(mix(background, dotColor, coverage * opacity), 1.0);
 }
 `;

@@ -251,138 +251,139 @@ export default function Login() {
 
   return (
     <main className={styles.page}>
-      <div className={`${styles.panel} ${styles.formPane}`}>
-        <div className={styles.formContent}>
-          <div className="flex flex-col items-start mb-6">
-            {tenant?.logo_url ? (
-              <img
-                src={tenant.logo_url}
-                alt=""
-                className="h-10 max-w-full object-contain"
-              />
-            ) : (
-              <BrandLogo size="md" className={styles.brandLogo} />
-            )}
-            {tenant && (
-              <p className="text-sm font-medium text-vsph-navy/70 mt-2 break-words max-w-full">
-                {orgName}
-              </p>
-            )}
-          </div>
-          <div className="mb-7">
-            <h1 id="login-title" className="text-[30px] leading-tight tracking-tight font-bold text-vsph-navy">
-              Welcome Back!
-            </h1>
-            <p className="mt-2 text-[15px] leading-relaxed text-vsph-navy/70">
-              Sign in to your learning workspace.
-            </p>
-          </div>
-
-          <form noValidate onSubmit={handleSubmit} aria-labelledby="login-title" className={styles.form}>
-            <p className="text-xs leading-relaxed text-vsph-navy/70">Both fields are required.</p>
-            <div className="grid gap-1.5">
-              <label
-                htmlFor="email"
-                className="flex min-h-6 items-center text-sm font-medium text-vsph-navy/80"
-              >
-                Email
-              </label>
-              <input
-                ref={emailRef}
-                id="email"
-                name="email"
-                type="email"
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  if (fieldErrors.email) setFieldErrors((previous) => ({ ...previous, email: undefined }));
-                  if (formError) setFormError("");
-                }}
-                placeholder="name@example.com"
-                className={`${styles.input} w-full min-h-12 rounded-lg bg-white px-3.5 py-2.5 text-base text-vsph-navy placeholder:text-vsph-navy/70`}
-                autoComplete="username"
-                autoCapitalize="none"
-                spellCheck={false}
-                required
-                aria-invalid={fieldErrors.email ? true : undefined}
-                aria-describedby={fieldErrors.email ? "login-email-error" : undefined}
-              />
-              <p id="login-email-error" className={styles.fieldError} aria-live="polite">{fieldErrors.email}</p>
+      <div className={styles.composition}>
+        <div className={`${styles.panel} ${styles.formPane}`}>
+          <div className={styles.formContent}>
+            <div className="flex flex-col items-start mb-5">
+              {tenant?.logo_url ? (
+                <img
+                  src={tenant.logo_url}
+                  alt=""
+                  className="h-10 max-w-full object-contain"
+                />
+              ) : (
+                <BrandLogo size="md" className={styles.brandLogo} />
+              )}
+              {tenant && (
+                <p className="text-sm font-medium text-vsph-navy/70 mt-2 break-words max-w-full">
+                  {orgName}
+                </p>
+              )}
             </div>
-            <div className={styles.passwordField}>
-              <label
-                htmlFor="password"
-                className="flex min-h-6 items-center text-sm font-medium text-vsph-navy/80"
-              >
-                Password
-              </label>
-              <div className={`${styles.passwordInput} relative`}>
+            <div className="mb-2">
+              <h1 id="login-title" className={`${styles.title} font-bold text-vsph-navy`}>
+                Welcome Back!
+              </h1>
+              <p className="mt-2 text-[15px] leading-relaxed text-vsph-navy/70">
+                Sign in to your learning workspace.
+              </p>
+            </div>
+
+            <form noValidate onSubmit={handleSubmit} aria-labelledby="login-title" className={styles.form}>
+              <div className="grid gap-1.5">
+                <label
+                  htmlFor="email"
+                  className={`${styles.fieldLabel} text-sm font-medium text-vsph-navy/80`}
+                >
+                  Email
+                </label>
                 <input
-                  ref={passwordRef}
-                  id="password"
-                  name="password"
-                  type={showPassword ? "text" : "password"}
-                  value={password}
+                  ref={emailRef}
+                  id="email"
+                  name="email"
+                  type="email"
+                  value={email}
                   onChange={(e) => {
-                    setPassword(e.target.value);
-                    if (fieldErrors.password) setFieldErrors((previous) => ({ ...previous, password: undefined }));
+                    setEmail(e.target.value);
+                    if (fieldErrors.email) setFieldErrors((previous) => ({ ...previous, email: undefined }));
                     if (formError) setFormError("");
                   }}
-                  className={`${styles.input} w-full min-h-12 rounded-lg bg-white pl-3.5 pr-13 py-2.5 text-base text-vsph-navy`}
-                  autoComplete="current-password"
+                  placeholder="name@example.com"
+                  className={`${styles.input} w-full min-h-12 rounded-lg bg-white px-3.5 py-2.5 text-base text-vsph-navy placeholder:text-vsph-navy/70`}
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
                   required
-                  aria-invalid={fieldErrors.password ? true : undefined}
-                  aria-describedby={fieldErrors.password ? "login-password-error" : undefined}
+                  aria-invalid={fieldErrors.email ? true : undefined}
+                  aria-describedby={fieldErrors.email ? "login-email-error" : undefined}
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((visible) => !visible)}
-                  className="absolute right-0.5 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-md text-vsph-navy/70 hover:text-vsph-navy"
-                  aria-label="Show password"
-                  aria-pressed={showPassword}
-                  aria-controls="password"
-                  title={showPassword ? "Hide password" : "Show password"}
+                <p id="login-email-error" className={styles.fieldError} aria-live="polite">{fieldErrors.email}</p>
+              </div>
+              <div className={styles.passwordField}>
+                <label
+                  htmlFor="password"
+                  className={`${styles.fieldLabel} text-sm font-medium text-vsph-navy/80`}
                 >
-                  {showPassword ? (
-                    <EyeOff className="h-5 w-5" aria-hidden="true" />
+                  Password
+                </label>
+                <div className={`${styles.passwordInput} relative`}>
+                  <input
+                    ref={passwordRef}
+                    id="password"
+                    name="password"
+                    type={showPassword ? "text" : "password"}
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (fieldErrors.password) setFieldErrors((previous) => ({ ...previous, password: undefined }));
+                      if (formError) setFormError("");
+                    }}
+                    className={`${styles.input} w-full min-h-12 rounded-lg bg-white pl-3.5 pr-13 py-2.5 text-base text-vsph-navy`}
+                    autoComplete="current-password"
+                    required
+                    aria-invalid={fieldErrors.password ? true : undefined}
+                    aria-describedby={fieldErrors.password ? "login-password-error" : undefined}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((visible) => !visible)}
+                    className="absolute right-0.5 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-md text-vsph-navy/70 hover:text-vsph-navy"
+                    aria-label="Show password"
+                    aria-pressed={showPassword}
+                    aria-controls="password"
+                    title={showPassword ? "Hide password" : "Show password"}
+                  >
+                    {showPassword ? (
+                      <EyeOff className="h-5 w-5" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-5 w-5" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+                <Link
+                  to="/forgot-password"
+                  className={`${styles.recoveryLink} inline-flex rounded-sm text-right text-sm font-medium text-vsph-core-blue underline underline-offset-2 hover:text-vsph-navy`}
+                >
+                  Forgot password?
+                </Link>
+                <p id="login-password-error" className={`${styles.fieldError} ${styles.passwordError}`} aria-live="polite">{fieldErrors.password}</p>
+              </div>
+
+              <div className={styles.submitGroup}>
+                <div className={styles.formError} role="alert">{formError}</div>
+                <button
+                  type="submit"
+                  aria-disabled={loading || undefined}
+                  aria-busy={loading || undefined}
+                  className={`${styles.submitButton} inline-flex w-full min-h-12 items-center justify-center gap-2 rounded-lg bg-vsph-navy px-4 py-2.5 text-sm font-semibold text-white`}
+                >
+                  {loading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />
+                      Signing in
+                    </>
                   ) : (
-                    <Eye className="h-5 w-5" aria-hidden="true" />
+                    "Sign in"
                   )}
                 </button>
+                <div role="status" className="sr-only">{loading ? "Signing in. Please wait." : ""}</div>
               </div>
-              <Link
-                to="/forgot-password"
-                className={`${styles.recoveryLink} inline-flex min-h-11 items-center rounded-sm text-right text-sm font-medium text-vsph-core-blue underline underline-offset-2 hover:text-vsph-navy`}
-              >
-                Forgot password?
-              </Link>
-              <p id="login-password-error" className={`${styles.fieldError} ${styles.passwordError}`} aria-live="polite">{fieldErrors.password}</p>
-            </div>
-
-            <div className={styles.submitGroup}>
-              <div className={styles.formError} role="alert">{formError}</div>
-              <button
-                type="submit"
-                aria-disabled={loading || undefined}
-                aria-busy={loading || undefined}
-                className={`${styles.submitButton} inline-flex w-full min-h-12 items-center justify-center gap-2 rounded-lg bg-vsph-navy px-4 py-2.5 text-sm font-semibold text-white`}
-              >
-                {loading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />
-                    Signing in
-                  </>
-                ) : (
-                  "Sign in"
-                )}
-              </button>
-              <div role="status" className="sr-only">{loading ? "Signing in. Please wait." : ""}</div>
-            </div>
-          </form>
+            </form>
+          </div>
         </div>
-      </div>
-      <div className={`${styles.panel} ${styles.artwork}`} aria-hidden="true">
-        <LoginArtwork />
+        <div className={`${styles.panel} ${styles.artwork}`} aria-hidden="true">
+          <LoginArtwork />
+        </div>
       </div>
 
       {/* "Continue as" — pick a role, then (for multi-org users) an organization */}

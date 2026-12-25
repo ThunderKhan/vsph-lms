@@ -18,15 +18,15 @@
   content: "";
   background:
     linear-gradient(180deg, #030918, transparent 20%, transparent 76%, #030918),
-    radial-gradient(ellipse at 93% 17%, #50c0e8, transparent 42%),
-    radial-gradient(ellipse at 12% 43%, #77d4f3, transparent 43%),
-    radial-gradient(ellipse at 90% 66%, #50c0e8, transparent 46%),
+    radial-gradient(ellipse at 93% 17%, #40a4cd, transparent 42%),
+    radial-gradient(ellipse at 12% 43%, #50c0e8, transparent 43%),
+    radial-gradient(ellipse at 90% 66%, #419fc8, transparent 46%),
     radial-gradient(ellipse at 45% 85%, #0069c8, transparent 36%),
     #00255a;
-  --dot-mask: radial-gradient(circle, #000 2.75px, transparent 3.15px);
+  --dot-mask: radial-gradient(circle, #000 1.8px, transparent 2.1px);
   mask-image: var(--dot-mask), var(--dot-mask);
-  mask-size: 8.5px 14.7224px;
-  mask-position: 0 0, 4.25px 7.3612px;
+  mask-size: 5.8px 10.0459px;
+  mask-position: 0 0, 2.9px 5.02295px;
   mask-repeat: repeat;
 }
 
