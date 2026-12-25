@@ -106,6 +106,81 @@ def test_seed_failure_rolls_back_created_data(demo_configuration, monkeypatch):
 
     monkeypatch.setattr(bootstrap, "_seed_demo", fail_after_seed)
     with patch("lms_core.personal_storage.ensure_personal_bucket"), patch.object(bootstrap, "call_command"):
-        with pytest.raises(CommandError, match="database bootstrap failed"):
+        with pytest.raises(CommandError, match="phase=seed") as failure:
             call_command("bootstrap_personal_demo")
+    assert "synthetic insertion failure" not in str(failure.value)
     assert User.all_objects.count() == Organization.all_objects.count() == Course.all_objects.count() == 0
+
+
+@pytest.mark.parametrize(
+    "raw,category",
+    [
+        ("could not translate host name synthetic-host-secret", "dns"),
+        ("SSL error: certificate verify failed synthetic-password-secret", "tls-certificate"),
+        ("password authentication failed for synthetic-user-secret", "authentication"),
+        ("connection timed out synthetic-host-secret", "network"),
+        ("channel binding is required synthetic-token-secret", "tls-channel-binding"),
+    ],
+)
+def test_database_diagnostic_never_echoes_raw_driver_details(raw, category):
+    from django.db import OperationalError
+
+    error = OperationalError(raw)
+    result = bootstrap._safe_database_failure(error, "connect")
+    assert "phase=connect" in result
+    assert "class=OperationalError" in result
+    assert "SQLSTATE=none" in result
+    assert f"category={category}" in result
+    assert raw not in result
+    assert "synthetic-" not in result
+
+
+def test_database_diagnostic_validates_sqlstate_and_phase():
+    from django.db import OperationalError
+
+    class DriverError(Exception):
+        pgcode = "28P01"
+
+    error = OperationalError("outer confidential details")
+    error.__cause__ = DriverError("raw confidential details")
+    result = bootstrap._safe_database_failure(error, "connect")
+    assert "SQLSTATE=28P01" in result
+    assert "category=authentication" in result
+    assert "confidential" not in result
+    error.__cause__.pgcode = "synthetic-secret"
+    unsafe = bootstrap._safe_database_failure(error, "synthetic-secret")
+    assert "phase=unknown" in unsafe and "SQLSTATE=none" in unsafe
+    assert "synthetic-secret" not in unsafe
+
+
+def test_connection_error_reports_connect_phase_without_secret(demo_configuration):
+    from django.db import OperationalError
+
+    with patch.object(bootstrap.connection, "ensure_connection",
+                      side_effect=OperationalError("certificate verify failed: synthetic-secret")), \
+         patch.object(bootstrap.connection, "cursor") as cursor:
+        with pytest.raises(CommandError, match="phase=connect") as failure:
+            call_command("bootstrap_personal_demo")
+    cursor.assert_not_called()
+    assert "category=tls-certificate" in str(failure.value)
+    assert "synthetic-secret" not in str(failure.value)
+
+
+def test_unlock_error_does_not_mask_original_database_failure(demo_configuration):
+    from django.db import OperationalError, ProgrammingError
+    from unittest.mock import MagicMock
+
+    lock_cursor = MagicMock()
+    lock_cursor.__enter__.return_value.fetchone.return_value = (True,)
+    with patch.object(bootstrap.connection, "ensure_connection"), \
+         patch.object(bootstrap.connection, "cursor",
+                      side_effect=[lock_cursor, OperationalError("unlock-secret")]), \
+         patch.object(bootstrap.connection, "close") as close, \
+         patch.object(bootstrap, "_preflight_database",
+                      side_effect=ProgrammingError("preflight-secret")):
+        with pytest.raises(CommandError, match="phase=preflight") as failure:
+            call_command("bootstrap_personal_demo")
+    close.assert_called_once()
+    assert "class=ProgrammingError" in str(failure.value)
+    assert "unlock-secret" not in str(failure.value)
+    assert "preflight-secret" not in str(failure.value)

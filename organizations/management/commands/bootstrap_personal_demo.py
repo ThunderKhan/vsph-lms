@@ -4,6 +4,9 @@
 """One-time bootstrap for an isolated, synthetic personal-demo database."""
 
 import os
+import re
+import sys
+from contextlib import suppress
 from datetime import timedelta
 from urllib.parse import urlsplit
 
@@ -12,7 +15,10 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
-from django.db import DatabaseError, connection, transaction
+from django.db import (
+    DataError, DatabaseError, IntegrityError, InterfaceError, InternalError,
+    NotSupportedError, OperationalError, ProgrammingError, connection, transaction,
+)
 from django.utils import timezone
 
 from accounts.models import User
@@ -39,6 +45,78 @@ DEMO_ACCOUNTS = {
     "sample": "student",
 }
 BOOTSTRAP_LOCK = 0x4C4D535044454D4F  # Stable, database-local PostgreSQL session lock.
+
+
+_DB_PHASES = {
+    "connect", "advisory-lock", "preflight", "storage", "migrate",
+    "post-migrate-preflight", "seed", "commit", "unlock",
+}
+_DB_ERROR_CLASSES = (
+    DataError, IntegrityError, InterfaceError, InternalError, NotSupportedError,
+    OperationalError, ProgrammingError, DatabaseError,
+)
+
+
+def _safe_database_failure(error, phase):
+    """Report only fixed diagnostic labels and a validated PostgreSQL SQLSTATE."""
+    phase = phase if phase in _DB_PHASES else "unknown"
+    error_class = next(
+        (kind.__name__ for kind in _DB_ERROR_CLASSES if isinstance(error, kind)),
+        "DatabaseError",
+    )
+    # Inspect the driver cause locally, never print its message, args, SQL or
+    # diagnostic detail. Connection errors often have no SQLSTATE.
+    cause = error.__cause__
+    sqlstate = None
+    for candidate in (getattr(cause, "pgcode", None), getattr(cause, "sqlstate", None),
+                      getattr(error, "pgcode", None), getattr(error, "sqlstate", None)):
+        if isinstance(candidate, str) and re.fullmatch(r"[0-9A-Z]{5}", candidate):
+            sqlstate = candidate
+            break
+    message = str(cause if cause is not None else error).lower()
+    if "channel binding" in message:
+        category = "tls-channel-binding"
+    elif any(token in message for token in (
+        "certificate verify failed", "certificate verification failed", "certificate validation failed",
+        "root certificate file", "could not load root certificate", "self-signed certificate",
+        "certificate does not match host name", "ssl certificate",
+    )):
+        category = "tls-certificate"
+    elif (sqlstate and sqlstate.startswith("28")) or "password authentication failed" in message:
+        category = "authentication"
+    elif sqlstate == "3D000":
+        category = "database-name"
+    elif sqlstate == "42501" or "permission denied" in message:
+        category = "database-permission"
+    elif sqlstate == "53300" or "too many connections" in message:
+        category = "connection-limit"
+    elif any(token in message for token in (
+        "could not translate host name", "name or service not known", "temporary failure in name resolution",
+        "nodename nor servname provided",
+    )):
+        category = "dns"
+    elif any(token in message for token in (
+        "connection timed out", "timeout expired", "connection timeout", "connection refused",
+        "network is unreachable", "no route to host", "server closed the connection unexpectedly",
+    )):
+        category = "network"
+    elif "invalid connection option" in message or "invalid sslmode" in message:
+        category = "driver-configuration"
+    elif "no pg_hba.conf entry" in message:
+        category = "access-policy"
+    elif "ssl error" in message or "ssl syscall" in message or "tls error" in message:
+        category = "tls"
+    elif sqlstate and sqlstate.startswith("08"):
+        category = "connection"
+    elif phase == "connect":
+        category = "connection-unspecified"
+    else:
+        category = "database"
+    return (
+        "Personal-demo database bootstrap failed; "
+        f"phase={phase}, class={error_class}, SQLSTATE={sqlstate or 'none'}, "
+        f"category={category}. No database credentials or raw error details logged."
+    )
 
 
 def _demo_email(name):
@@ -248,33 +326,51 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         password, frontend_url = _validate_configuration()
+        phase = "connect"
+        acquired = False
         try:
+            connection.ensure_connection()
             # Session advisory locking spans migration DDL and the seed transaction.
             # The unpooled connection guard above is essential for session ownership.
+            phase = "advisory-lock"
             with connection.cursor() as cursor:
                 cursor.execute("SELECT pg_try_advisory_lock(%s)", [BOOTSTRAP_LOCK])
                 acquired = cursor.fetchone()[0]
             if not acquired:
                 raise CommandError("Another personal-demo bootstrap is already running.")
-            try:
-                already_seeded = _preflight_database()
-                from lms_core.personal_storage import ensure_personal_bucket
+            phase = "preflight"
+            already_seeded = _preflight_database()
+            from lms_core.personal_storage import ensure_personal_bucket
 
-                ensure_personal_bucket()
-                if already_seeded:
+            phase = "storage"
+            ensure_personal_bucket()
+            if already_seeded:
+                self.stdout.write("Existing synthetic demo database verified; left unchanged.")
+                return
+            phase = "migrate"
+            call_command("migrate", interactive=False, verbosity=0)
+            phase = "post-migrate-preflight"
+            with transaction.atomic():
+                # Recheck after migration, before creating a single user.
+                if _preflight_database():
                     self.stdout.write("Existing synthetic demo database verified; left unchanged.")
                     return
-                call_command("migrate", interactive=False, verbosity=0)
-                with transaction.atomic():
-                    # Recheck after migration, before creating a single user.
-                    if _preflight_database():
-                        self.stdout.write("Existing synthetic demo database verified; left unchanged.")
-                        return
-                    _seed_demo(password, frontend_url)
-            finally:
-                with connection.cursor() as cursor:
-                    cursor.execute("SELECT pg_advisory_unlock(%s)", [BOOTSTRAP_LOCK])
-        except DatabaseError:
-            # Do not log connection URLs, SQL parameters or password-validator inputs.
-            raise CommandError("Personal-demo database bootstrap failed; check the isolated database configuration.") from None
+                phase = "seed"
+                _seed_demo(password, frontend_url)
+                phase = "commit"
+        except (DatabaseError, InterfaceError) as error:
+            raise CommandError(_safe_database_failure(error, phase)) from None
+        finally:
+            if acquired:
+                # A broken connection during cleanup must not hide the original
+                # error. Closing the session also relinquishes its advisory lock.
+                original_failure = sys.exc_info()[0] is not None
+                try:
+                    with connection.cursor() as cursor:
+                        cursor.execute("SELECT pg_advisory_unlock(%s)", [BOOTSTRAP_LOCK])
+                except (DatabaseError, InterfaceError) as error:
+                    with suppress(DatabaseError, InterfaceError):
+                        connection.close()
+                    if not original_failure:
+                        raise CommandError(_safe_database_failure(error, "unlock")) from None
         self.stdout.write(self.style.SUCCESS("Personal demo ready: five synthetic accounts, one batch and course."))
