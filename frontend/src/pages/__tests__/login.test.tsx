@@ -94,7 +94,9 @@ function renderLogin() {
 
 function submit(email: string, password: string) {
   fireEvent.change(screen.getByLabelText(/email/i), { target: { value: email } })
-  fireEvent.change(screen.getByLabelText(/password/i), { target: { value: password } })
+  // Anchored: the password-visibility toggle also carries an accessible name
+  // containing "password" ("Show password"), so match the field's exact label.
+  fireEvent.change(screen.getByLabelText(/^password$/i), { target: { value: password } })
   fireEvent.click(screen.getByRole('button', { name: /^sign in$/i }))
 }
 
@@ -107,7 +109,7 @@ describe('Login', () => {
 
   it('toggles password visibility', () => {
     renderLogin()
-    const pwdEl = screen.getByLabelText(/password/i)
+    const pwdEl = screen.getByLabelText(/^password$/i)
     expect(pwdEl instanceof HTMLInputElement).toBe(true)
     if (!(pwdEl instanceof HTMLInputElement)) return
     const pwd = pwdEl
@@ -118,7 +120,7 @@ describe('Login', () => {
     const toggle = toggleEl instanceof HTMLButtonElement ? toggleEl : null
     expect(toggle).toBeTruthy()
     if (toggle) fireEvent.click(toggle)
-    const pwdEl2 = screen.getByLabelText(/password/i)
+    const pwdEl2 = screen.getByLabelText(/^password$/i)
     expect(pwdEl2 instanceof HTMLInputElement).toBe(true)
     if (pwdEl2 instanceof HTMLInputElement) expect(pwdEl2.type).toBe('text')
   })

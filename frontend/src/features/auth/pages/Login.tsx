@@ -11,6 +11,7 @@ import {
   GraduationCap,
   BookOpen,
   ArrowLeft,
+  Loader2,
 } from "lucide-react";
 import BrandLogo, { APP_NAME } from "@/components/ui/BrandLogo";
 import { useTenant } from "@/context/TenantContext";
@@ -167,9 +168,7 @@ export default function Login() {
       // Save token + organizations now, role selection later
       setStoredOrganizations(orgs);
 
-      console.log("Login: Received response user object:", res.user);
       const userId = res.user.id || res.user.uuid || res.user.user_id;
-      console.log("Login: Identified userId as:", userId);
 
       setStoredUser({
         id: userId,
@@ -220,22 +219,26 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-full flex items-center justify-center bg-slate-50 px-4">
+    <div className="min-h-full flex items-center justify-center bg-vsph-grey px-4 py-6">
       <div className="w-full max-w-md">
-        <div className="bg-white rounded-2xl shadow-xl p-8 border border-slate-200">
+        <div className="bg-white rounded-md border border-vsph-grey shadow-sm p-6">
           <div className="flex flex-col items-center mb-6">
             {tenant?.logo_url ? (
-              <img src={tenant.logo_url} alt={orgName} className="h-14 object-contain" />
+              <img
+                src={tenant.logo_url}
+                alt={orgName}
+                className="h-14 max-w-full object-contain"
+              />
             ) : (
               <BrandLogo size="lg" />
             )}
             {tenant && (
-              <p className="text-sm font-semibold text-slate-600 mt-2">
+              <p className="text-sm font-medium text-vsph-navy/60 mt-2">
                 {orgName}
               </p>
             )}
           </div>
-          <h1 className="text-2xl font-bold text-slate-800 text-center mb-6">
+          <h1 className="text-2xl font-bold text-vsph-navy text-center mb-5">
             Sign in
           </h1>
 
@@ -243,7 +246,7 @@ export default function Login() {
             <div>
               <label
                 htmlFor="email"
-                className="block text-sm font-medium text-slate-700 mb-1"
+                className="block text-sm font-medium text-vsph-navy/80 mb-1"
               >
                 Email
               </label>
@@ -253,14 +256,14 @@ export default function Login() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="super@example.com"
-                className="w-full px-4 py-2.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-brand-teal focus:border-brand-teal outline-none transition"
+                className="w-full rounded-md border border-vsph-navy/20 bg-white px-3 py-2 text-base placeholder:text-vsph-navy/70 transition-colors focus-visible:outline-none focus-visible:border-vsph-core-blue focus-visible:ring-2 focus-visible:ring-vsph-core-blue disabled:opacity-60"
                 autoComplete="email"
               />
             </div>
             <div>
               <label
                 htmlFor="password"
-                className="block text-sm font-medium text-slate-700 mb-1"
+                className="block text-sm font-medium text-vsph-navy/80 mb-1"
               >
                 Password
               </label>
@@ -271,19 +274,20 @@ export default function Login() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full px-4 py-2.5 pr-11 rounded-lg border border-slate-300 focus:ring-2 focus:ring-brand-teal focus:border-brand-teal outline-none transition"
+                  className="w-full rounded-md border border-vsph-navy/20 bg-white px-3 py-2 pr-11 text-base placeholder:text-vsph-navy/70 transition-colors focus-visible:outline-none focus-visible:border-vsph-core-blue focus-visible:ring-2 focus-visible:ring-vsph-core-blue disabled:opacity-60"
                   autoComplete="current-password"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 transition-colors"
-                  tabIndex={-1}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-md text-vsph-navy/60 transition-colors hover:text-vsph-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vsph-core-blue"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-pressed={showPassword}
                 >
                   {showPassword ? (
-                    <EyeOff className="h-4.5 w-4.5" />
+                    <EyeOff className="h-5 w-5" aria-hidden="true" />
                   ) : (
-                    <Eye className="h-4.5 w-4.5" />
+                    <Eye className="h-5 w-5" aria-hidden="true" />
                   )}
                 </button>
               </div>
@@ -291,7 +295,7 @@ export default function Login() {
             <div className="flex justify-end">
               <Link
                 to="/forgot-password"
-                className="text-sm text-brand-teal hover:text-brand-green font-medium"
+                className="rounded-sm text-sm font-medium text-vsph-core-blue transition-colors hover:text-vsph-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vsph-core-blue"
               >
                 Forgot password?
               </Link>
@@ -300,9 +304,17 @@ export default function Login() {
             <button
               type="submit"
               disabled={isSubmitDisabled}
-              className="w-full py-2.5 px-4 rounded-lg bg-brand-teal text-white font-medium hover:opacity-90 focus:ring-2 focus:ring-brand-teal focus:ring-offset-2 transition disabled:opacity-70 disabled:cursor-not-allowed"
+              aria-busy={loading || undefined}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-vsph-navy px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-vsph-core-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vsph-core-blue disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {loading ? "Signing in" : "Sign in"}
+              {loading ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  Signing in
+                </>
+              ) : (
+                "Sign in"
+              )}
             </button>
           </form>
         </div>
@@ -318,23 +330,23 @@ export default function Login() {
           <div>
             {/* Header */}
             <div className="text-center mb-6">
-              <div className="inline-flex items-center justify-center h-12 w-12 rounded-2xl bg-brand-teal mb-3 shadow-lg shadow-brand-teal/25">
+              <div className="inline-flex items-center justify-center h-12 w-12 rounded-md bg-vsph-navy mb-3">
                 {step === "org" ? (
                   <Building2 className="h-6 w-6 text-white" />
                 ) : (
                   <ShieldCheck className="h-6 w-6 text-white" />
                 )}
               </div>
-              <h2 className="text-lg font-bold text-slate-800">
+              <h2 className="text-lg font-bold text-vsph-navy">
                 {step === "org" ? "Select organization" : "Continue as"}
               </h2>
-              <p className="text-sm text-slate-500 mt-1">
+              <p className="text-sm text-vsph-navy/60 mt-1">
                 {step === "org" ? (
                   "Choose which organization you want to enter."
                 ) : (
                   <>
                     Hi{" "}
-                    <span className="font-semibold text-slate-700">
+                    <span className="font-semibold text-vsph-navy">
                       {roleChoice.name}
                     </span>
                     ! Pick a workspace to enter.
@@ -366,9 +378,9 @@ export default function Login() {
                     },
                     institute_admin: {
                       icon: <Building2 className="h-5 w-5" />,
-                      color: "text-brand-teal",
-                      bg: "bg-brand-teal/8",
-                      border: "border-brand-teal/30",
+                      color: "text-vsph-core-blue",
+                      bg: "bg-vsph-core-blue/5",
+                      border: "border-vsph-core-blue/30",
                       desc: "Manage your organization, staff & courses",
                     },
                     trainer: {
@@ -431,7 +443,7 @@ export default function Login() {
                   <button
                     type="button"
                     onClick={() => setStep("role")}
-                    className="mt-1 inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-700 transition-colors"
+                    className="mt-1 inline-flex items-center gap-1.5 rounded-sm text-sm font-medium text-vsph-navy/60 transition-colors hover:text-vsph-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vsph-core-blue"
                   >
                     <ArrowLeft className="h-4 w-4" />
                     Back to roles
