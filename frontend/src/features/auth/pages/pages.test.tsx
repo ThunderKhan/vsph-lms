@@ -69,8 +69,6 @@ vi.mock('@/components/ui/BackButton', () => ({
   default: ({ label }: { label: string }) => <span data-testid="back-button">{label}</span>,
 }))
 
-vi.mock('@/assets/vsph-logo-white.webp', () => ({ default: 'logo.png' }))
-vi.mock('@/assets/vsph-mark.webp', () => ({ default: 'mark.png' }))
 
 import * as authApi from '@/lib/api/auth'
 import * as toastApi from '@/lib/toastApi'
