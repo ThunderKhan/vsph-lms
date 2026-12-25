@@ -23,7 +23,7 @@ Configure Production environment variables in the Vercel project, not in Git:
 | `LMS_BOOTSTRAP_DEMO` | Temporarily `1` for the explicit first production build only |
 | `DEMO_PASSWORD` | Temporarily set a strong, unique random password (16+ characters) for that first build only |
 
-Leave `LMS_USE_UNPOOLED_DB` unset globally. The explicit build helper sets it only for the guarded migration/seed subprocess. Both PostgreSQL connections use certificate/hostname verification; serverless requests use the pooler. Redis uses certificate verification for cache and worker; no eager task substitution. Django accepts exact personal deployment hostnames, with secure cookies and no real email delivery. Keep the other project variables secret. No credentials belong in Vite variables except the public API path.
+Leave `LMS_USE_UNPOOLED_DB` unset globally. The explicit build helper sets it only for the guarded migration/seed subprocess. Both PostgreSQL connections use full certificate/hostname verification and channel binding against the installed Python public CA bundle (certifi); serverless requests use the pooler. Redis uses certificate verification for cache and worker; no eager task substitution. Django accepts exact personal deployment hostnames, with secure cookies and no real email delivery. Keep the other project variables secret. No credentials belong in Vite variables except the public API path.
 
 The initial flag-enabled build checks the synthetic database, checks/creates only the private Neon bucket (if configured), then explicitly migrates the direct connection and transactionally creates a sample organization, batch/course and five roles/accounts:
 

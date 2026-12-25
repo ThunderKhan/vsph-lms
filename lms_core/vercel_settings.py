@@ -5,6 +5,7 @@
 import os
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
+import certifi
 from django.core.exceptions import ImproperlyConfigured
 
 LMS_PERSONAL_TEST = True
@@ -38,10 +39,15 @@ def _database_url(name):
     ):
         raise ImproperlyConfigured(f"{name} must be the isolated Neon PostgreSQL URL.")
     query = dict(parse_qsl(parts.query, keep_blank_values=True))
-    # libpq >=16 verifies Neon against the operating system's trusted roots.
+    # Use the installed Mozilla public CA bundle explicitly: bundled libpq/OpenSSL
+    # can have a different default trust-store path on Vercel than Python does.
+    # Keep full certificate AND hostname verification and SCRAM channel binding.
+    ca_bundle = certifi.where()
+    if not os.path.isfile(ca_bundle):
+        raise ImproperlyConfigured("The Python trusted CA bundle is unavailable.")
     query.update(
         sslmode="verify-full",
-        sslrootcert="system",
+        sslrootcert=ca_bundle,
         channel_binding="require",
         connect_timeout="10",
     )
