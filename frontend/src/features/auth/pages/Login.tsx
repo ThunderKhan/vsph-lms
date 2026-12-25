@@ -31,6 +31,7 @@ import { mapBackendRolesToAppRoles, collectRawRoles } from "@/lib/roleMapping";
 import type { UserRole, StoredOrganization } from "@/lib/auth";
 import Modal from "@/components/ui/Modal";
 import ChoiceCard from "@/components/ui/ChoiceCard";
+import styles from "./Login.module.css";
 
 export default function Login() {
   const { tenant } = useTenant();
@@ -221,7 +222,7 @@ export default function Login() {
   return (
     <div className="min-h-full flex items-center justify-center bg-vsph-grey px-4 py-6">
       <div className="w-full max-w-md">
-        <div className="bg-white rounded-md border border-vsph-grey shadow-sm p-6">
+        <div className={`${styles.card} bg-white border border-vsph-grey p-6`}>
           <div className="flex flex-col items-center mb-6">
             {tenant?.logo_url ? (
               <img

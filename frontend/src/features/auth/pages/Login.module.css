@@ -1,0 +1,18 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Pace Wisdom Solutions Pvt. Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+.card {
+  --card-radius: 16px;
+  border-radius: var(--card-radius);
+  box-shadow: 2px 4px 12px rgb(0 0 0 / 8%);
+}
+
+@supports (corner-shape: squircle) {
+  .card {
+    /* Match the round fallback's diagonal inset with a continuous corner. */
+    border-radius: calc(var(--card-radius) * 1.840896415);
+    corner-shape: squircle;
+  }
+}
