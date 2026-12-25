@@ -31,7 +31,7 @@ export default function Organizations() {
   const [page, setPage] = useState(1)
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
-  const [loading, setLoading] = useState(true)
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
   const [formOpen, setFormOpen] = useState(false)
@@ -39,23 +39,27 @@ export default function Organizations() {
   const [deleteTarget, setDeleteTarget] = useState<ApiOrganization | null>(null)
   const [deleting, setDeleting] = useState(false)
 
-  const loadOrgs = useCallback(async () => {
-    setLoading(true)
-    setError('')
-    try {
-      const data = await getOrganizationsPaginatedApi(page, search || undefined)
-      setOrgs(data.results)
-      setCount(data.count)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load organizations.')
-    } finally {
-      setLoading(false)
-    }
-  }, [page, search])
+  const requestKey = `${page}|${search}|${reloadKey}`
+  const loading = loadedKey !== requestKey
+
+  const loadOrgs = useCallback(() => {
+    getOrganizationsPaginatedApi(page, search || undefined)
+      .then((data) => {
+        setOrgs(data.results)
+        setCount(data.count)
+        setError('')
+      })
+      .catch((err) => {
+        setError(err instanceof Error ? err.message : 'Failed to load organizations.')
+      })
+      .finally(() => {
+        setLoadedKey(requestKey)
+      })
+  }, [page, search, requestKey])
 
   useEffect(() => {
     loadOrgs()
-  }, [loadOrgs, reloadKey])
+  }, [loadOrgs])
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault()
@@ -266,12 +270,15 @@ export default function Organizations() {
         )}
       </PageCard>
 
-      <OrganizationFormModal
-        open={formOpen}
-        initial={editing}
-        onClose={closeForm}
-        onSaved={handleSaved}
-      />
+      {formOpen && (
+        <OrganizationFormModal
+          key={editing ? String(editing.id) : 'new'}
+          open
+          initial={editing}
+          onClose={closeForm}
+          onSaved={handleSaved}
+        />
+      )}
 
       <ConfirmationModal
         isOpen={!!deleteTarget}

@@ -5,6 +5,9 @@
   "license": "Apache-2.0",
   "description": "React frontend for the open-source multi-tenant Learning Management System.",
   "type": "module",
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",

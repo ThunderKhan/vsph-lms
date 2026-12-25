@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { LayoutDashboard, Users } from 'lucide-react'
 import Sidebar, { type SidebarNavItem } from '../Sidebar'
@@ -33,7 +33,7 @@ describe('Sidebar', () => {
 
   it('renders default logo when tenant has no custom logo', () => {
     renderSidebar()
-    const img = screen.getByAltText('TutorLoom')
+    const img = screen.getByAltText('VSPH')
     expect(img).toBeInTheDocument()
     expect(img.getAttribute('src')).toBeTruthy()
   })
@@ -44,6 +44,13 @@ describe('Sidebar', () => {
     const img = screen.getByAltText('Custom Org')
     expect(img).toBeInTheDocument()
     expect(img.getAttribute('src')).toBe('https://example.com/custom-logo.png')
+  })
+
+  it('falls back to the default logo when the tenant logo fails to load', () => {
+    mockTenant = { logo_url: 'https://example.com/broken.png', name: 'Custom Org' }
+    renderSidebar()
+    fireEvent.error(screen.getByAltText('Custom Org'))
+    expect(screen.getByAltText('VSPH')).toBeInTheDocument()
   })
 
   it('renders nav items as links', () => {

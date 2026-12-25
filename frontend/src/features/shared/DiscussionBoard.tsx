@@ -35,7 +35,7 @@ export default function DiscussionBoard({ courses }: Readonly<{ courses: Discuss
   const orgId = String(getStoredOrganizations()[0]?.id ?? '')
   const [selectedCourseId, setSelectedCourseId] = useState('')
   const [threads, setThreads] = useState<ApiDiscussionThread[]>([])
-  const [loading, setLoading] = useState(false)
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
   const [loadError, setLoadError] = useState('')
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
@@ -43,27 +43,20 @@ export default function DiscussionBoard({ courses }: Readonly<{ courses: Discuss
   const [replyDrafts, setReplyDrafts] = useState<Record<number, string>>({})
   const [replyingTo, setReplyingTo] = useState<number | null>(null)
 
-  useEffect(() => {
-    if (courses.length === 0) {
-      setSelectedCourseId('')
-      return
-    }
-    if (!courses.some((c) => String(c.id) === selectedCourseId)) {
-      setSelectedCourseId(String(courses[0].id))
-    }
-  }, [courses, selectedCourseId])
+  const activeCourseId = courses.some((c) => String(c.id) === selectedCourseId)
+    ? selectedCourseId
+    : String(courses[0]?.id ?? '')
+  const requestKey = `${orgId}|${activeCourseId}`
+  const loading = !!orgId && !!activeCourseId && loadedKey !== requestKey
 
   useEffect(() => {
-    if (!orgId || !selectedCourseId) {
-      setThreads([])
-      return
-    }
+    if (!orgId || !activeCourseId) return
     let cancelled = false
-    setLoading(true)
-    setLoadError('')
-    getDiscussionThreadsApi(orgId, selectedCourseId)
+    getDiscussionThreadsApi(orgId, activeCourseId)
       .then((data) => {
-        if (!cancelled) setThreads(data)
+        if (cancelled) return
+        setThreads(data)
+        setLoadError('')
       })
       .catch((err) => {
         if (cancelled) return
@@ -71,16 +64,16 @@ export default function DiscussionBoard({ courses }: Readonly<{ courses: Discuss
         setLoadError(err instanceof Error ? err.message : 'Failed to load discussions.')
       })
       .finally(() => {
-        if (!cancelled) setLoading(false)
+        if (!cancelled) setLoadedKey(requestKey)
       })
     return () => {
       cancelled = true
     }
-  }, [orgId, selectedCourseId])
+  }, [orgId, activeCourseId, requestKey])
 
   const handleCreateThread = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!orgId || !selectedCourseId) return
+    if (!orgId || !activeCourseId) return
     const trimmedTitle = title.trim()
     const trimmedBody = body.trim()
     if (!trimmedTitle || !trimmedBody) {
@@ -89,7 +82,7 @@ export default function DiscussionBoard({ courses }: Readonly<{ courses: Discuss
     }
     setPosting(true)
     try {
-      const created = await createDiscussionThreadApi(orgId, selectedCourseId, {
+      const created = await createDiscussionThreadApi(orgId, activeCourseId, {
         title: trimmedTitle,
         body: trimmedBody,
       })
@@ -107,10 +100,10 @@ export default function DiscussionBoard({ courses }: Readonly<{ courses: Discuss
   const handleReply = async (e: React.FormEvent, threadId: number) => {
     e.preventDefault()
     const draft = (replyDrafts[threadId] ?? '').trim()
-    if (!orgId || !selectedCourseId || !draft) return
+    if (!orgId || !activeCourseId || !draft) return
     setReplyingTo(threadId)
     try {
-      const created = await createDiscussionReplyApi(orgId, selectedCourseId, threadId, { body: draft })
+      const created = await createDiscussionReplyApi(orgId, activeCourseId, threadId, { body: draft })
       setThreads((prev) =>
         prev.map((thread) =>
           thread.id === threadId
@@ -142,7 +135,7 @@ export default function DiscussionBoard({ courses }: Readonly<{ courses: Discuss
         </label>
         <select
           id="discussion-course"
-          value={selectedCourseId}
+          value={activeCourseId}
           onChange={(e) => setSelectedCourseId(e.target.value)}
           className="w-full sm:w-96 px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-700 focus:ring-2 focus:ring-brand-teal/20 focus:border-brand-teal outline-none"
         >

@@ -16,13 +16,12 @@ export default function Engage({ mode }: Readonly<EngageProps>) {
   const isTrainer = mode === 'trainer'
   const orgId = getStoredOrganizations()[0]?.id
   const [courses, setCourses] = useState<DiscussionCourse[]>([])
-  const [loading, setLoading] = useState(true)
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
+  const requestKey = `${orgId ?? ''}|${isTrainer}`
+  const loading = !!orgId && loadedKey !== requestKey
 
   useEffect(() => {
-    if (!orgId) {
-      setLoading(false)
-      return
-    }
+    if (!orgId) return
     let cancelled = false
     const loadCourses = async (): Promise<DiscussionCourse[]> => {
       const data = isTrainer
@@ -38,12 +37,12 @@ export default function Engage({ mode }: Readonly<EngageProps>) {
         if (!cancelled) showToast(err instanceof Error ? err.message : 'Failed to load courses.', 'error')
       })
       .finally(() => {
-        if (!cancelled) setLoading(false)
+        if (!cancelled) setLoadedKey(requestKey)
       })
     return () => {
       cancelled = true
     }
-  }, [orgId, isTrainer])
+  }, [orgId, isTrainer, requestKey])
 
   return (
     <div className="w-full max-w-5xl lg:max-w-6xl xl:max-w-7xl mx-auto animate-fade-in">

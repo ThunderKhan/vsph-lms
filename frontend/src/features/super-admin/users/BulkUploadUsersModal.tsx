@@ -41,25 +41,29 @@ export default function BulkUploadUsersModal({
   const [organizationId, setOrganizationId] = useState('')
   const [roles, setRoles] = useState<Role[]>([])
   const [orgs, setOrgs] = useState<ApiOrganization[]>([])
-  const [loadingOptions, setLoadingOptions] = useState(false)
+  const [loadingOptions, setLoadingOptions] = useState(true)
   const [uploading, setUploading] = useState(false)
 
   useEffect(() => {
-    if (!open) return
-    setFile(null)
-    setRoleId('')
-    setOrganizationId('')
-    setLoadingOptions(true)
+    let active = true
     Promise.all([getRolesApi(), getOrganizationsApi()])
       .then(([roleList, orgList]) => {
+        if (!active) return
         setRoles(roleList.filter((r) => r.name in ROLE_LABELS))
         setOrgs(orgList.filter((o) => o.is_active !== false))
       })
       .catch((err) => {
-        showToast(err instanceof Error ? err.message : 'Failed to load form options.', 'error')
+        if (active) {
+          showToast(err instanceof Error ? err.message : 'Failed to load form options.', 'error')
+        }
       })
-      .finally(() => setLoadingOptions(false))
-  }, [open])
+      .finally(() => {
+        if (active) setLoadingOptions(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
   const handleClose = () => {
     if (uploading) return

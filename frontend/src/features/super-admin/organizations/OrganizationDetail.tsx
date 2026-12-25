@@ -80,29 +80,30 @@ function BatchesTab({ orgId }: { readonly orgId: string }) {
   const [rows, setRows] = useState<ApiBatch[]>([])
   const [count, setCount] = useState(0)
   const [page, setPage] = useState(1)
-  const [loading, setLoading] = useState(true)
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const requestKey = `${orgId}|${page}`
+  const loading = loadedKey !== requestKey
 
   useEffect(() => {
     let active = true
-    setLoading(true)
-    setError('')
     getBatchesPaginatedApi(orgId, page)
       .then((data) => {
         if (!active) return
         setRows(data.results)
         setCount(data.count)
+        setError('')
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : 'Failed to load batches.')
       })
       .finally(() => {
-        if (active) setLoading(false)
+        if (active) setLoadedKey(requestKey)
       })
     return () => {
       active = false
     }
-  }, [orgId, page])
+  }, [orgId, page, requestKey])
 
   if (loading) return <TabMessage text="Loading batches..." />
   if (error) return <TabMessage text={error} error />
@@ -153,29 +154,30 @@ function StaffTab({ orgId }: { readonly orgId: string }) {
   const [rows, setRows] = useState<ApiStaff[]>([])
   const [count, setCount] = useState(0)
   const [page, setPage] = useState(1)
-  const [loading, setLoading] = useState(true)
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const requestKey = `${orgId}|${page}`
+  const loading = loadedKey !== requestKey
 
   useEffect(() => {
     let active = true
-    setLoading(true)
-    setError('')
     getStaffPaginatedApi(orgId, page)
       .then((data) => {
         if (!active) return
         setRows(data.results)
         setCount(data.count)
+        setError('')
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : 'Failed to load staff.')
       })
       .finally(() => {
-        if (active) setLoading(false)
+        if (active) setLoadedKey(requestKey)
       })
     return () => {
       active = false
     }
-  }, [orgId, page])
+  }, [orgId, page, requestKey])
 
   if (loading) return <TabMessage text="Loading staff..." />
   if (error) return <TabMessage text={error} error />
@@ -230,29 +232,30 @@ function StudentsTab({ orgId }: { readonly orgId: string }) {
   const [rows, setRows] = useState<ApiStudent[]>([])
   const [count, setCount] = useState(0)
   const [page, setPage] = useState(1)
-  const [loading, setLoading] = useState(true)
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const requestKey = `${orgId}|${page}`
+  const loading = loadedKey !== requestKey
 
   useEffect(() => {
     let active = true
-    setLoading(true)
-    setError('')
     getOrgStudentsPaginatedApi(orgId, page)
       .then((data) => {
         if (!active) return
         setRows(data.results)
         setCount(data.count)
+        setError('')
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : 'Failed to load students.')
       })
       .finally(() => {
-        if (active) setLoading(false)
+        if (active) setLoadedKey(requestKey)
       })
     return () => {
       active = false
     }
-  }, [orgId, page])
+  }, [orgId, page, requestKey])
 
   if (loading) return <TabMessage text="Loading students..." />
   if (error) return <TabMessage text={error} error />
@@ -311,28 +314,25 @@ export default function OrganizationDetail() {
   const { orgId } = useParams<{ orgId: string }>()
   const navigate = useNavigate()
   const [org, setOrg] = useState<ApiOrganization | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [tab, setTab] = useState<TabKey>('batches')
+  const loading = !!orgId && loadedKey !== orgId
 
   useEffect(() => {
-    if (!orgId) {
-      setLoading(false)
-      setError('Organization not found.')
-      return
-    }
+    if (!orgId) return
     let active = true
-    setLoading(true)
-    setError('')
     getOrganizationByIdApi(orgId)
       .then((data) => {
-        if (active) setOrg(data)
+        if (!active) return
+        setOrg(data)
+        setError('')
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : 'Failed to load organization.')
       })
       .finally(() => {
-        if (active) setLoading(false)
+        if (active) setLoadedKey(orgId)
       })
     return () => {
       active = false

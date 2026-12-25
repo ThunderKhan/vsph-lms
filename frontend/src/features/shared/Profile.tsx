@@ -19,7 +19,8 @@ export default function Profile() {
   const user = getStoredUser()
 
   const [profile, setProfile] = useState<ApiUser | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loadedUserId, setLoadedUserId] = useState<string | null>(null)
+  const loading = !!user?.id && loadedUserId !== user.id
 
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
@@ -31,9 +32,12 @@ export default function Profile() {
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    if (!user?.id) { setLoading(false); return }
-    getUserByIdApi(user.id)
+    const userId = user?.id
+    if (!userId) return
+    let active = true
+    getUserByIdApi(userId)
       .then((data) => {
+        if (!active) return
         setProfile(data)
         setFirstName(data.first_name ?? '')
         setLastName(data.last_name ?? '')
@@ -41,7 +45,12 @@ export default function Profile() {
         setAvatarPreview(data.profile_picture ?? '')
       })
       .catch(() => showToast('Failed to load profile.', 'error'))
-      .finally(() => setLoading(false))
+      .finally(() => {
+        if (active) setLoadedUserId(userId)
+      })
+    return () => {
+      active = false
+    }
   }, [user?.id])
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {

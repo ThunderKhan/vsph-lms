@@ -16,23 +16,25 @@ import { getAdminDashboardApi, type ApiAdminDashboard } from '@/lib/api/organiza
 
 export default function SuperAdminDashboard() {
   const [data, setData] = useState<ApiAdminDashboard | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loadedKey, setLoadedKey] = useState<number | null>(null)
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
+  const loading = loadedKey !== reloadKey
 
   useEffect(() => {
     let active = true
-    setLoading(true)
-    setError('')
     getAdminDashboardApi()
       .then((res) => {
-        if (active) setData(res)
+        if (active) {
+          setData(res)
+          setError('')
+        }
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : 'Failed to load platform metrics.')
       })
       .finally(() => {
-        if (active) setLoading(false)
+        if (active) setLoadedKey(reloadKey)
       })
     return () => {
       active = false

@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Pace Wisdom Solutions Pvt. Ltd.
 // SPDX-License-Identifier: Apache-2.0
 
+import { useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import { useFocusTrap } from '@/hooks/useFocusTrap'
 
 interface SideDrawerProps {
   open: boolean
@@ -36,6 +38,9 @@ export default function SideDrawer({
   maxWidth = 'max-w-lg',
   children,
 }: Readonly<SideDrawerProps>) {
+  const drawerRef = useRef<HTMLElement>(null)
+  useFocusTrap(drawerRef, open, onClose)
+
   if (!open) return null
 
   return createPortal(
@@ -48,6 +53,9 @@ export default function SideDrawer({
         className="absolute inset-0 bg-slate-900/50 backdrop-blur-[1px] cursor-default"
       />
       <aside
+        ref={drawerRef}
+        role="dialog"
+        aria-modal="true"
         aria-label={title}
         className={`relative z-10 flex h-full w-full ${maxWidth} flex-col bg-white shadow-2xl animate-slide-in-right`}
       >

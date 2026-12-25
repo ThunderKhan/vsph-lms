@@ -87,7 +87,6 @@ export 'package:tutorloom/core/services/auth_token_store.dart';
 export 'package:tutorloom/core/services/file_saver.dart';
 export 'package:tutorloom/core/views/main_shell.dart';
 export 'package:tutorloom/core/views/my_app.dart';
-export 'package:tutorloom/core/widgets/app_footer.dart';
 export 'package:tutorloom/core/widgets/app_motion.dart';
 export 'package:tutorloom/core/widgets/app_rings.dart';
 export 'package:tutorloom/core/widgets/app_sheet.dart';
