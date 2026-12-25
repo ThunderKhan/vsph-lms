@@ -17,6 +17,7 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from accounts.models import InviteToken, User
 from accounts.views import _send_invite_link
@@ -170,6 +171,40 @@ def test_emailed_invite_for_plus_address_remains_valid_in_shared_reset_flow_once
     _assert_no_jwt(denied)
     user.refresh_from_db()
     assert user.check_password(NEW_PASSWORD)
+
+
+def test_unexpected_jwt_issuance_failure_rolls_back_invite_consumption():
+    user = _pending("invite-rollback@qa.test")
+    token, invite = _tracked_legacy_invite(user)
+    original_hash = user.password
+    issue_token = RefreshToken.for_user
+
+    def fail_during_issuance(account):
+        # The credential updates and real outstanding-token insert happen
+        # before the synthetic failure; all must roll back together.
+        account.refresh_from_db()
+        invite.refresh_from_db()
+        assert account.is_active and account.status == User.STATUS_ACTIVE
+        assert account.check_password(NEW_PASSWORD)
+        assert invite.is_used and invite.is_revoked
+        issue_token(account)
+        assert OutstandingToken.objects.filter(user=account).exists()
+        raise RuntimeError("synthetic JWT issuance failure")
+
+    with patch("accounts.views.RefreshToken.for_user", side_effect=fail_during_issuance) as issue:
+        with pytest.raises(RuntimeError, match="synthetic JWT issuance failure"):
+            _submit("accept_invite", token)
+    issue.assert_called_once()
+
+    user.refresh_from_db()
+    invite.refresh_from_db()
+    assert user.password == original_hash
+    assert not user.is_active and user.status == User.STATUS_PENDING
+    assert not invite.is_used and not invite.is_revoked
+    assert not OutstandingToken.objects.filter(user=user).exists()
+
+    # The still-valid invitation can be consumed after the failure clears.
+    assert _submit("accept_invite", token).status_code == 200
 
 
 @pytest.mark.parametrize("endpoint", ["accept_invite", "reset_password"])
