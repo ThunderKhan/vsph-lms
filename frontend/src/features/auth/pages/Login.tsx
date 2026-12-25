@@ -32,6 +32,7 @@ import type { UserRole, StoredOrganization } from "@/lib/auth";
 import Modal from "@/components/ui/Modal";
 import ChoiceCard from "@/components/ui/ChoiceCard";
 import styles from "./Login.module.css";
+import LoginArtwork from "./LoginArtwork";
 
 export default function Login() {
   const { tenant } = useTenant();
@@ -220,34 +221,39 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-full flex items-center justify-center bg-vsph-grey px-4 py-6">
-      <div className="w-full max-w-md">
-        <div className={`${styles.card} bg-white border border-vsph-grey p-6`}>
-          <div className="flex flex-col items-center mb-6">
+    <div className={styles.page}>
+      <div className={styles.formPane}>
+        <div className={`${styles.card} w-full max-w-md bg-white border border-vsph-grey p-6 sm:p-8`}>
+          <div className="flex flex-col items-start mb-6">
             {tenant?.logo_url ? (
               <img
                 src={tenant.logo_url}
                 alt={orgName}
-                className="h-14 max-w-full object-contain"
+                className="h-10 max-w-full object-contain"
               />
             ) : (
-              <BrandLogo size="lg" />
+              <BrandLogo size="md" className={styles.brandLogo} />
             )}
             {tenant && (
-              <p className="text-sm font-medium text-vsph-navy/60 mt-2">
+              <p className="text-sm font-medium text-vsph-navy/70 mt-2">
                 {orgName}
               </p>
             )}
           </div>
-          <h1 className="text-2xl font-bold text-vsph-navy text-center mb-5">
-            Sign in
-          </h1>
+          <div className="mb-8">
+            <h1 className="text-[30px] leading-tight tracking-tight font-bold text-vsph-navy">
+              Welcome back
+            </h1>
+            <p className="mt-2 text-sm leading-relaxed text-vsph-navy/70">
+              Sign in to your learning workspace.
+            </p>
+          </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
+          <form onSubmit={handleSubmit} className="space-y-5">
+            <div className="grid gap-1.5">
               <label
                 htmlFor="email"
-                className="block text-sm font-medium text-vsph-navy/80 mb-1"
+                className="flex min-h-6 items-center text-sm font-medium text-vsph-navy/80"
               >
                 Email
               </label>
@@ -256,32 +262,31 @@ export default function Login() {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="super@example.com"
-                className="w-full rounded-md border border-vsph-navy/20 bg-white px-3 py-2 text-base placeholder:text-vsph-navy/70 transition-colors focus-visible:outline-none focus-visible:border-vsph-core-blue focus-visible:ring-2 focus-visible:ring-vsph-core-blue disabled:opacity-60"
+                placeholder="name@example.com"
+                className="w-full min-h-12 rounded-lg border border-vsph-navy/50 bg-white px-3.5 py-2.5 text-base text-vsph-navy placeholder:text-vsph-navy/70 transition-colors focus-visible:outline-none focus-visible:border-vsph-core-blue focus-visible:ring-2 focus-visible:ring-vsph-core-blue disabled:opacity-60"
                 autoComplete="email"
               />
             </div>
-            <div>
+            <div className={styles.passwordField}>
               <label
                 htmlFor="password"
-                className="block text-sm font-medium text-vsph-navy/80 mb-1"
+                className="flex min-h-6 items-center text-sm font-medium text-vsph-navy/80"
               >
                 Password
               </label>
-              <div className="relative">
+              <div className={`${styles.passwordInput} relative`}>
                 <input
                   id="password"
                   type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full rounded-md border border-vsph-navy/20 bg-white px-3 py-2 pr-11 text-base placeholder:text-vsph-navy/70 transition-colors focus-visible:outline-none focus-visible:border-vsph-core-blue focus-visible:ring-2 focus-visible:ring-vsph-core-blue disabled:opacity-60"
+                  className="w-full min-h-12 rounded-lg border border-vsph-navy/50 bg-white pl-3.5 pr-13 py-2.5 text-base text-vsph-navy transition-colors focus-visible:outline-none focus-visible:border-vsph-core-blue focus-visible:ring-2 focus-visible:ring-vsph-core-blue disabled:opacity-60"
                   autoComplete="current-password"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-md text-vsph-navy/60 transition-colors hover:text-vsph-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vsph-core-blue"
+                  className="absolute right-0.5 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-md text-vsph-navy/70 transition-colors hover:text-vsph-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vsph-core-blue"
                   aria-label={showPassword ? "Hide password" : "Show password"}
                   aria-pressed={showPassword}
                 >
@@ -292,11 +297,9 @@ export default function Login() {
                   )}
                 </button>
               </div>
-            </div>
-            <div className="flex justify-end">
               <Link
                 to="/forgot-password"
-                className="rounded-sm text-sm font-medium text-vsph-core-blue transition-colors hover:text-vsph-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vsph-core-blue"
+                className={`${styles.recoveryLink} inline-flex min-h-6 items-center rounded-sm text-right text-sm font-medium text-vsph-core-blue transition-colors hover:text-vsph-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vsph-core-blue`}
               >
                 Forgot password?
               </Link>
@@ -306,7 +309,7 @@ export default function Login() {
               type="submit"
               disabled={isSubmitDisabled}
               aria-busy={loading || undefined}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-vsph-navy px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-vsph-core-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vsph-core-blue disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex w-full min-h-12 items-center justify-center gap-2 rounded-lg bg-vsph-navy px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-vsph-core-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vsph-core-blue disabled:cursor-not-allowed disabled:opacity-60"
             >
               {loading ? (
                 <>
@@ -319,6 +322,9 @@ export default function Login() {
             </button>
           </form>
         </div>
+      </div>
+      <div className={styles.artwork}>
+        <LoginArtwork />
       </div>
 
       {/* "Continue as" — pick a role, then (for multi-org users) an organization */}

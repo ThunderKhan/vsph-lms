@@ -109,20 +109,16 @@ describe('Login', () => {
 
   it('toggles password visibility', () => {
     renderLogin()
-    const pwdEl = screen.getByLabelText(/^password$/i)
-    expect(pwdEl instanceof HTMLInputElement).toBe(true)
-    if (!(pwdEl instanceof HTMLInputElement)) return
-    const pwd = pwdEl
-    expect(pwd.type).toBe('password')
-    const wrapper = pwd.closest('div')
-    expect(wrapper).toBeTruthy()
-    const toggleEl = wrapper?.querySelector('button[type="button"]') ?? null
-    const toggle = toggleEl instanceof HTMLButtonElement ? toggleEl : null
-    expect(toggle).toBeTruthy()
-    if (toggle) fireEvent.click(toggle)
-    const pwdEl2 = screen.getByLabelText(/^password$/i)
-    expect(pwdEl2 instanceof HTMLInputElement).toBe(true)
-    if (pwdEl2 instanceof HTMLInputElement) expect(pwdEl2.type).toBe('text')
+    const password = screen.getByLabelText(/^password$/i)
+    expect(password).toHaveAttribute('type', 'password')
+    fireEvent.change(password, { target: { value: 'secret-value' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Show password' }))
+    expect(password).toHaveAttribute('type', 'text')
+    expect(password).toHaveValue('secret-value')
+    fireEvent.click(screen.getByRole('button', { name: 'Hide password' }))
+    expect(password).toHaveAttribute('type', 'password')
+    expect(password).toHaveValue('secret-value')
+    expect(loginApi).not.toHaveBeenCalled()
   })
 
   it('handles login error and shows toast', async () => {
@@ -130,6 +126,27 @@ describe('Login', () => {
     renderLogin()
     submit('a@test.com', 'p')
     await waitFor(() => expect(vi.mocked(showToast)).toHaveBeenCalledWith('bad creds', 'error'))
+  })
+
+  it('keeps the submit action busy and disabled until a failed login settles', async () => {
+    let rejectLogin!: (error: Error) => void
+    vi.mocked(loginApi).mockReturnValueOnce(new Promise<LoginResponse>((_, reject) => {
+      rejectLogin = reject
+    }))
+    renderLogin()
+    submit('a@test.com', 'p')
+
+    const pendingButton = screen.getByRole('button', { name: /signing in/i })
+    expect(pendingButton).toBeDisabled()
+    expect(pendingButton).toHaveAttribute('aria-busy', 'true')
+    fireEvent.click(pendingButton)
+    expect(loginApi).toHaveBeenCalledTimes(1)
+
+    rejectLogin(new Error('bad creds'))
+    await waitFor(() => {
+      expect(showToast).toHaveBeenCalledWith('bad creds', 'error')
+      expect(screen.getByRole('button', { name: /^sign in$/i })).toBeEnabled()
+    })
   })
 
   it('navigates immediately for single-role login', async () => {

@@ -16,3 +16,87 @@
     corner-shape: squircle;
   }
 }
+
+.page {
+  display: grid;
+  min-height: 100%;
+  min-height: 100svh;
+  grid-template-areas:
+    "art"
+    "form";
+  grid-template-rows: auto 1fr;
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--color-vsph-grey);
+}
+
+.formPane {
+  grid-area: form;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px 32px;
+}
+
+.brandLogo {
+  padding: 0;
+}
+
+.artwork {
+  grid-area: art;
+  position: relative;
+  isolation: isolate;
+  height: clamp(96px, 16svh, 140px);
+  margin: 12px 16px 0;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--color-vsph-navy);
+}
+
+.passwordField {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "label recovery"
+    "input input";
+  gap: 6px 8px;
+  align-items: center;
+}
+
+.passwordField > label {
+  grid-area: label;
+}
+
+.passwordInput {
+  grid-area: input;
+  min-width: 0;
+}
+
+.recoveryLink {
+  grid-area: recovery;
+  justify-self: end;
+}
+
+@media (min-width: 900px) {
+  .page {
+    grid-template-areas: "art form";
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
+  }
+
+  .formPane {
+    padding: 40px 32px;
+  }
+
+  .artwork {
+    height: auto;
+    border-radius: 20px;
+    margin: 12px 0 12px 12px;
+  }
+}
+
+@media (max-width: 899px) and (max-height: 500px) {
+  .artwork {
+    height: 72px;
+  }
+}

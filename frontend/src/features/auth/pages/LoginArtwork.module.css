@@ -1,0 +1,77 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Pace Wisdom Solutions Pvt. Ltd.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+.artwork {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+  background: #030918;
+}
+
+/* A stationary dot screen remains when WebGL or animation is unavailable. */
+.artwork::before {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background:
+    linear-gradient(180deg, #030918, transparent 20%, transparent 76%, #030918),
+    radial-gradient(ellipse at 93% 17%, #50c0e8, transparent 42%),
+    radial-gradient(ellipse at 12% 43%, #77d4f3, transparent 43%),
+    radial-gradient(ellipse at 90% 66%, #50c0e8, transparent 46%),
+    radial-gradient(ellipse at 45% 85%, #0069c8, transparent 36%),
+    #00255a;
+  --dot-mask: radial-gradient(circle, #000 2.75px, transparent 3.15px);
+  mask-image: var(--dot-mask), var(--dot-mask);
+  mask-size: 8.5px 14.7224px;
+  mask-position: 0 0, 4.25px 7.3612px;
+  mask-repeat: repeat;
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.canvas[data-ready="true"] {
+  opacity: 1;
+}
+
+.motionButton {
+  position: absolute;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  min-height: 44px;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid rgb(255 255 255 / 28%);
+  border-radius: 8px;
+  background: rgb(1 19 62 / 75%);
+  color: white;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.motionButton:hover {
+  background: #01133e;
+}
+
+.motionButton:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 3px;
+}
+
+@media (max-width: 899px), (prefers-reduced-motion: reduce) {
+  .canvas,
+  .motionButton {
+    display: none;
+  }
+}

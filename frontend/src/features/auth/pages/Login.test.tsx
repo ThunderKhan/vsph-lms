@@ -28,10 +28,25 @@ vi.mock('@/lib/constants', () => ({
 import Login from './Login'
 
 describe('Login', () => {
-  it('renders login form with inputs', () => {
+  it('renders the welcome message and accessible, empty credential fields', () => {
     render(<MemoryRouter><Login /></MemoryRouter>)
-    expect(screen.getByPlaceholderText('super@example.com')).toBeInTheDocument()
-    expect(screen.getByPlaceholderText('••••••••')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Welcome back' })).toBeVisible()
+    expect(screen.getByText('Sign in to your learning workspace.')).toBeVisible()
+
+    const email = screen.getByLabelText(/^email$/i)
+    expect(email).toHaveAttribute('type', 'email')
+    expect(email).toHaveAttribute('placeholder', 'name@example.com')
+    expect(email).toHaveAttribute('autocomplete', 'email')
+    expect(email).toHaveValue('')
+
+    const password = screen.getByLabelText(/^password$/i)
+    expect(password).toHaveAttribute('type', 'password')
+    expect(password).toHaveAttribute('autocomplete', 'current-password')
+    expect(password).not.toHaveAttribute('placeholder')
+    expect(password).toHaveValue('')
+
+    expect(screen.getByRole('button', { name: /^sign in$/i })).toBeEnabled()
+    expect(screen.getByRole('link', { name: /forgot password/i })).toHaveAttribute('href', '/forgot-password')
   })
 
   it('renders the page without crashing', () => {
