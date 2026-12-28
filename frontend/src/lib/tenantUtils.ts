@@ -15,10 +15,11 @@ export function resolveOrgLogoUrl(rawUrl: string | null | undefined): string | n
   ) {
     return trimmed
   }
-  const baseUrl = config.api.baseUrl || ''
+  // Backend base URL without the /api API prefix; media lives at
+  // http://localhost:8000/lms/media/ (same host, different path prefix).
+  const baseUrl = (config.api.baseUrl || '').replace(/\/api$/, '')
   try {
-    const origin = typeof window !== 'undefined' ? new URL(baseUrl, window.location.origin).origin : 'http://localhost'
-    return `${origin}${trimmed.startsWith('/') ? '' : '/'}${trimmed}`
+    return `${baseUrl}${trimmed.startsWith('/') ? '' : '/'}${trimmed}`
   } catch {
     return trimmed
   }
