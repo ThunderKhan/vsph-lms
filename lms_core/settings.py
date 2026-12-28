@@ -102,7 +102,6 @@ SECRET_KEY = get_secret("SECRET_KEY", default="django-insecure-local-dev-key-123
 DEBUG = get_secret("DEBUG", cast=bool)
 
 ALLOWED_HOSTS = get_secret("ALLOWED_HOSTS", default=["*"], cast=list)
-SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 FRONTEND_URL = get_secret("FRONTEND_URL", default="http://localhost:5173")
 CSRF_TRUSTED_ORIGINS = list(
     dict.fromkeys(
@@ -111,6 +110,35 @@ CSRF_TRUSTED_ORIGINS = list(
     )
 )
 BACKEND_PUBLIC_URL = get_secret("BACKEND_PUBLIC_URL", default="")
+
+# ── Cookie scoping under /lms/ (ticket 005) ──────────────────────────────────
+# Session and CSRF cookies are scoped to the /lms/ path so they do not collide
+# with CRM cookies on shared origins like app.vsph.in (Phase 1).
+SESSION_COOKIE_PATH = get_secret("SESSION_COOKIE_PATH", default="/lms/")
+CSRF_COOKIE_PATH = get_secret("CSRF_COOKIE_PATH", default="/lms/")
+
+# Trusted origins for CSRF. Includes the frontend dev server and the backend
+# public URL. Additional origins can be added via CSRF_TRUSTED_ORIGINS env var.
+CSRF_TRUSTED_ORIGINS = list(
+    dict.fromkeys(
+        get_secret("CSRF_TRUSTED_ORIGINS", default=[FRONTEND_URL], cast=list)
+        + [
+            FRONTEND_URL.rstrip("/"),
+            "http://localhost:5173",
+            "http://localhost:5174",
+            BACKEND_PUBLIC_URL.rstrip("/") if BACKEND_PUBLIC_URL else "",
+        ]
+        if BACKEND_PUBLIC_URL
+        else [FRONTEND_URL.rstrip("/"), "http://localhost:5173", "http://localhost:5174"]
+    )
+)
+
+# Behind nginx reverse proxy. Django trusts X-Forwarded-Proto to determine
+# HTTPS for secure cookies and CSRF checks.
+# SECURE_PROXY_SSL_HEADER must be a 2-tuple: (header_name, header_value).
+_proxy_ssl_header = get_secret("SECURE_PROXY_SSL_HEADER", default="HTTP_X_FORWARDED_PROTO,https")
+SECURE_PROXY_SSL_HEADER = tuple(_proxy_ssl_header.split(",", 1))
+USE_X_FORWARDED_HOST = get_secret("USE_X_FORWARDED_HOST", cast=bool, default=True)
 
 
 # ── EMAIL SETTINGS ────────────────────────────────────────────────────────────
