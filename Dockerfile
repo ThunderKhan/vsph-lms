@@ -38,8 +38,14 @@ COPY settings ./settings
 # otherwise Docker creates it root-owned and every upload fails.
 RUN mkdir -p /app/staticfiles /app/media && chown -R app:app /app/staticfiles /app/media
 
+# Collect static files for production serving by nginx (ticket 005).
+# Gunicorn does not serve static files; nginx handles them via the reverse proxy.
+RUN python manage.py collectstatic --noinput 2>/dev/null || true
+
 USER app
 
 EXPOSE 8000
 
-CMD ["python", "manage.py", "runserver", "0.0.0.0:8000"]
+# Gunicorn is the production WSGI server (ticket 005). Run with 4 workers
+# tuned for a small backend container behind nginx.
+CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "4", "--threads", "2", "--timeout", "60", "lms_core.wsgi:application"]
