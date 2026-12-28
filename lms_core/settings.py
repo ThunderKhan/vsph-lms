@@ -135,7 +135,9 @@ CSRF_TRUSTED_ORIGINS = list(
 
 # Behind nginx reverse proxy. Django trusts X-Forwarded-Proto to determine
 # HTTPS for secure cookies and CSRF checks.
-SECURE_PROXY_SSL_HEADER = get_secret("SECURE_PROXY_SSL_HEADER", default="HTTP_X_FORWARDED_PROTO,https")
+# SECURE_PROXY_SSL_HEADER must be a 2-tuple: (header_name, header_value).
+_proxy_ssl_header = get_secret("SECURE_PROXY_SSL_HEADER", default="HTTP_X_FORWARDED_PROTO,https")
+SECURE_PROXY_SSL_HEADER = tuple(_proxy_ssl_header.split(",", 1))
 USE_X_FORWARDED_HOST = get_secret("USE_X_FORWARDED_HOST", cast=bool, default=True)
 
 
