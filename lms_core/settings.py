@@ -331,7 +331,7 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/6.0/howto/static-files/
 
-STATIC_URL = "static/"
+STATIC_URL = "/lms/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 # ── STORAGE (AWS S3 vs LOCAL) ──────────────────────────────────────────────────
@@ -361,7 +361,7 @@ if USE_S3:
         },
     }
 else:
-    MEDIA_URL = '/media/'
+    MEDIA_URL = '/lms/media/'
     MEDIA_ROOT = BASE_DIR / 'media'
     
     STORAGES = {
