@@ -2,8 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Existing VSPH vector artwork from the Leads project (unmodified).
-const logo = '/branding/vsph-logo.svg'
-const mark = '/branding/vsph-mark.svg'
+// BASE_URL is '/' in dev and '/lms/' in production (Vite `base` option),
+// so branding assets resolve correctly under both.
+const BASE_URL = import.meta.env.BASE_URL
+const logo = `${BASE_URL}branding/vsph-logo.svg`
+const mark = `${BASE_URL}branding/vsph-mark.svg`
 
 export const APP_NAME = 'VSPH LMS'
 
