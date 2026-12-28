@@ -10,6 +10,7 @@ from django.core.exceptions import ImproperlyConfigured
 
 LMS_PERSONAL_TEST = True
 PERSONAL_HOST = "vsph-lms-personal-test.vercel.app"
+PERSONAL_CANONICAL_HOST = "vsph-lms.vercel.app"
 PERSONAL_BUCKET = "vsph-lms-personal-test"
 
 
@@ -123,7 +124,7 @@ for _name in dir(_base):
 
 DEBUG = False
 LMS_PERSONAL_TEST = True
-ALLOWED_HOSTS = [PERSONAL_HOST]
+ALLOWED_HOSTS = [PERSONAL_HOST, PERSONAL_CANONICAL_HOST]
 # Exact hostnames supplied by Vercel for this project, never a wildcard.
 for _variable in ("VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL"):
     _host = os.environ.get(_variable, "")
