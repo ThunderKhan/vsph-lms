@@ -21,22 +21,6 @@
 # Unified Application Portal proposal).
 
 services:
-  db:
-    image: postgres:16-alpine
-    environment:
-      POSTGRES_DB: ${DB_NAME:-lms_db}
-      POSTGRES_USER: ${DB_USER:-postgres}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      # The -U must match POSTGRES_USER or the check passes against the wrong role.
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-lms_db}"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-    restart: unless-stopped
-
   redis:
     image: redis:7-alpine
     volumes:
@@ -61,13 +45,6 @@ services:
       SECRET_KEY: ${SECRET_KEY:-dev-only-insecure-key-do-not-use-in-production}
       DEBUG: "False"
       ALLOWED_HOSTS: "*"
-
-      # DB_HOST is the service name, not localhost — that's the container itself.
-      DB_NAME: ${DB_NAME:-lms_db}
-      DB_USER: ${DB_USER:-postgres}
-      DB_PASSWORD: ${DB_PASSWORD:-postgres}
-      DB_HOST: db
-      DB_PORT: "5432"
 
       REDIS_URL: redis://redis:6379/1
       CELERY_BROKER_URL: redis://redis:6379/0
@@ -113,8 +90,6 @@ services:
       timeout: 3s
       retries: 20
     depends_on:
-      db:
-        condition: service_healthy
       redis:
         condition: service_healthy
     restart: unless-stopped
@@ -131,8 +106,6 @@ services:
       DB_NAME: ${DB_NAME:-lms_db}
       DB_USER: ${DB_USER:-postgres}
       DB_PASSWORD: ${DB_PASSWORD:-postgres}
-      DB_HOST: db
-      DB_PORT: "5432"
       REDIS_URL: redis://redis:6379/1
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_RESULT_BACKEND: django-db
@@ -176,7 +149,7 @@ services:
       # — hence localhost and the published port, not the "backend" service name.
       # The /lms/api suffix matches where lms_core/urls.py mounts the API
       # (namespaced under /lms/api/ per ticket 003).
-      VITE_API_BASE_URL: http://localhost:${FRONTEND_PORT:-5173}/lms/api
+      VITE_API_BASE_URL: http://localhost/lms/api
       # Bind-mounted source on macOS/Windows needs polling for file watching.
       CHOKIDAR_USEPOLLING: "true"
     volumes:
@@ -208,6 +181,5 @@ services:
     restart: unless-stopped
 
 volumes:
-  postgres_data:
   redis_data:
   media_data:
