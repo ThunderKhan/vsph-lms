@@ -303,8 +303,17 @@ WSGI_APPLICATION = "lms_core.wsgi.application"
 
 vault_db_url = get_secret("DATABASE_URL", default=None)
 if vault_db_url:
+    # Neon requires sslmode=require
+    if "sslmode=" not in vault_db_url:
+        if "?" in vault_db_url:
+            vault_db_url += "&sslmode=require"
+        else:
+            vault_db_url += "?sslmode=require"
     DATABASES = {
-        "default": env.db_url_config(vault_db_url)
+        "default": {
+            **env.db_url_config(vault_db_url),
+            "CONN_MAX_AGE": 60,
+        }
     }
 else:
     db_user = get_secret("DB_USER", default="postgres")
