@@ -1,0 +1,71 @@
+# SPDX-FileCopyrightText: 2026 Pace Wisdom Solutions Pvt. Ltd.
+# SPDX-License-Identifier: Apache-2.0
+
+# Use this file alone, not as an overlay on the development Compose file.
+# PostgreSQL, Redis, private S3 and SMTP belong to the approved deployment.
+x-backend: &backend
+  image: vsph-lms-backend:${LMS_RELEASE:?Set the reviewed release SHA}
+  build:
+    context: .
+    dockerfile: Dockerfile
+  env_file: .env.production
+  environment:
+    DJANGO_SETTINGS_MODULE: lms_core.production_settings
+    AWS_EC2_METADATA_DISABLED: "true"
+  restart: unless-stopped
+
+services:
+  backend:
+    <<: *backend
+    command:
+      - sh
+      - -ec
+      - |
+        python manage.py check --deploy --fail-level ERROR
+        python manage.py migrate --check
+        test -f /app/staticfiles/admin/css/base.css
+        exec gunicorn --bind 0.0.0.0:8000 --workers 4 --threads 2 --timeout 60 lms_core.wsgi:application
+    volumes:
+      - staticfiles:/app/staticfiles
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), timeout=2).close()"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+
+  celery:
+    <<: *backend
+    command: ["celery", "-A", "lms_core", "worker", "-l", "info"]
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  celery-beat:
+    <<: *backend
+    profiles: ["scheduled"]
+    command: ["celery", "-A", "lms_core", "beat", "-l", "info", "--schedule=/tmp/lms-celerybeat-schedule"]
+    depends_on:
+      backend:
+        condition: service_healthy
+      celery:
+        condition: service_started
+
+  frontend:
+    image: vsph-lms-frontend:${LMS_RELEASE:?Set the reviewed release SHA}
+    build:
+      context: ./frontend
+      target: production
+      args:
+        VITE_API_BASE_URL: /lms/api
+    ports:
+      # The approved TLS proxy or tunnel on this host is the only ingress.
+      - "127.0.0.1:${LMS_GATEWAY_PORT:-8082}:80"
+    volumes:
+      - staticfiles:/usr/share/nginx/html/lms/static:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  staticfiles:
