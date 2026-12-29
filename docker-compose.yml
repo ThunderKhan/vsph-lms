@@ -176,7 +176,7 @@ services:
       # — hence localhost and the published port, not the "backend" service name.
       # The /lms/api suffix matches where lms_core/urls.py mounts the API
       # (namespaced under /lms/api/ per ticket 003).
-      VITE_API_BASE_URL: http://localhost:${FRONTEND_PORT:-5173}/lms/api
+      VITE_API_BASE_URL: http://localhost/lms/api
       # Bind-mounted source on macOS/Windows needs polling for file watching.
       CHOKIDAR_USEPOLLING: "true"
     volumes:
