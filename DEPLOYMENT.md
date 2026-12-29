@@ -1,223 +1,202 @@
-# Production Deployment
+# LMS production deployment
 
-Production deployment of the TutorLoom LMS under the `/lms` path prefix,
-alongside CRM at its own domain. Follow these steps for a production rollout.
+The LMS owns **only** `https://app.vsph.in/lms/`. Its Django API already
+includes the prefix, so the gateway must forward `/lms/api/*` unchanged.
+CRM, the root application and the VSPH marketing site remain separate. This
+is path routing, not shared authentication or an application-entitlement gate.
 
-## 1. Prerequisites
+## 1. Deployment prerequisites
 
-| Component | Version | Notes |
-|-----------|---------|-------|
-| Docker | 24+ | Or containerd-compatible runtime |
-| Docker Compose | v2 | For the all-in-one stack |
-| PostgreSQL | 16 | Via `postgres:16-alpine` image (Docker) or external |
-| Redis | 7 | Via `redis:7-alpine` image (Docker) or external |
-| CPU | 2+ cores | Recommended for Gunicorn (4 workers) + Celery |
-| RAM | 4 GB | Recommended minimum |
-| Disk | 20 GB | For static files, media uploads, Postgres data |
+Use an approved VSPH-owned Linux host or comparable container service with
+Docker 24+, Compose v2, at least 2 CPU cores and 4 GB RAM. Obtain approved:
 
-### Network ports
+- PostgreSQL 16 database, credentials, backups and network access.
+- Redis 7 for cache/throttling and the Celery broker (separate databases or
+  instances; persistent broker and no eviction of queued work).
+- AWS S3 private bucket with restricted object permissions and backups.
+  Current LMS storage settings use AWS S3, not an arbitrary S3-compatible
+  endpoint. Verify bucket public-access blocking and signed downloads.
+- SMTP account with TLS and a verified sender. Existing explicit SES
+  credentials may be used by the app, but the SMTP fallback must also work.
+- Trusted HTTPS ingress with the public host and validated client IP.
 
-| Service | Container port | Host port (default) | Notes |
-|---------|---------------|---------------------|-------|
-| nginx (reverse proxy) | 80 | 80 | Public entry point for `/lms/*` |
-| Frontend (Vite dev) | 5173 | 5173 | Only exposed for local dev |
-| Backend (Gunicorn) | 8000 | 8010 | Proxied by nginx; not public |
-| Postgres | 5432 | Not published | Internal network only |
-| Redis | 6379 | Not published | Internal network only |
+The current rollout has a **free-only** infrastructure constraint. The
+[Render free service documentation](https://render.com/docs/free) describes
+shared workspace instance hours (750 per month), sleeping web instances,
+ephemeral disks and 30-day free PostgreSQL; persistent background workers
+and cron are not available on free compute. Do not add a free web service
+or keep-alive that risks consuming CRM's allowance, repurpose personal test
+databases, enable paid products, or disable LMS jobs to fit the tier.
+For full production, use an existing approved company-owned persistent
+host and services with sufficient capacity and no new charge. If none are
+available, a separately authorized synthetic pilot may be demonstrated, not
+presented as a full production deployment.
 
-## 2. Environment variables
+Keep database, Redis, bucket and SMTP credentials in VSPH-owned secret
+storage, never Git or a frontend build. Use provider-verified TLS for remote
+database/Redis connections; for PostgreSQL prefer `sslmode=verify-full`
+with the correct CA, and for external Redis use `rediss://` with certificate
+verification (including Celery's Redis client). Private network endpoints
+must not be Internet-accessible.
 
-Copy `.env.example` to `.env` and adjust for production:
+**Do not deploy the development `docker-compose.yml` publicly.** It includes
+Vite hot reload, developer defaults, a local database, open service ports
+and console email. Use `docker-compose.production.yml` alone. There is no
+automatic database creation, migration, seeding or third-party provisioning
+in that file.
 
-```bash
-cp .env.example .env
-cp frontend/.env.example frontend/.env
+## 2. Configure the reviewed release
+
+Check out the reviewed immutable commit, then:
+
+```sh
+cp production.env.example .env.production
+chmod 600 .env.production
+# Set LMS_RELEASE to the exact reviewed SHA and fill every required value.
+git rev-parse HEAD
 ```
 
-### Backend (.env)
+| Setting | Value / requirement |
+| --- | --- |
+| `LMS_RELEASE` | Reviewed commit SHA (used for local image tags) |
+| `SECRET_KEY` | Strong unique random secret; retain the existing production key on upgrades |
+| `DEBUG` | `False` |
+| `ALLOWED_HOSTS` | `app.vsph.in` |
+| `FRONTEND_URL`, `BACKEND_PUBLIC_URL` | Both `https://app.vsph.in` — **no path**, no trailing slash; email link builders add `/lms` and browser origins contain no paths |
+| `DATABASE_URL` | Approved PostgreSQL connection URL, not the development database |
+| `REDIS_URL`, `CELERY_BROKER_URL` | Authenticated Redis endpoints; distinct cache/broker logical databases or instances |
+| `CELERY_RESULT_BACKEND` | `django-db` |
+| `CELERY_TASK_ALWAYS_EAGER` | `False` |
+| `USE_S3` | `True` |
+| `AWS_S3_ACCESS_KEY_ID`, `AWS_S3_SECRET_ACCESS_KEY`, `AWS_STORAGE_BUCKET_NAME`, `AWS_S3_REGION_NAME` | Approved private S3 bucket configuration |
+| `EMAIL_BACKEND`, `EMAIL_HOST`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_PORT`, `EMAIL_USE_TLS`, `DEFAULT_FROM_EMAIL` | Real SMTP configuration; no console mail or sample sender |
+| `LMS_GATEWAY_PORT` | Loopback origin port, default 8082 |
 
-| Variable | Example | Required | Notes |
-|----------|---------|----------|-------|
-| `SECRET_KEY` | `django-insecure-...` | **Yes** | Must be a strong, unique value in production |
-| `DEBUG` | `False` | **Yes** | Must be `False` in production |
-| `ALLOWED_HOSTS` | `app.vsph.in,localhost` | **Yes** | Comma-separated; include your public domain |
-| `DB_NAME` | `lms_db` | No | Defaults to `lms_db` |
-| `DB_USER` | `postgres` | No | |
-| `DB_PASSWORD` | `changeme` | **Yes** | |
-| `DB_HOST` | `db` | No | Service name in Docker Compose; host/IP for external |
-| `DB_PORT` | `5432` | No | |
-| `REDIS_URL` | `redis://redis:6379/1` | No | Service name for Docker; host/IP for external |
-| `CELERY_BROKER_URL` | `redis://redis:6379/0` | No | |
-| `CELERY_RESULT_BACKEND` | `django-db` | No | |
-| `FRONTEND_URL` | `https://app.vsph.in/lms` | **Yes** | Used for CORS, CSRF, email links |
-| `BACKEND_PUBLIC_URL` | `https://app.vsph.in/lms/api` | **Yes** | Public URL of the API behind nginx |
-| `CSRF_TRUSTED_ORIGINS` | `https://app.vsph.in` | **Yes** | Comma-separated; must include public domain |
-| `SESSION_COOKIE_PATH` | `/lms/` | No | Defaults to `/lms/` |
-| `CSRF_COOKIE_PATH` | `/lms/` | No | Defaults to `/lms/` |
-| `SECURE_PROXY_SSL_HEADER` | `HTTP_X_FORWARDED_PROTO,https` | No | Required when behind HTTPS proxy |
-| `USE_X_FORWARDED_HOST` | `True` | No | Required when behind reverse proxy |
-| `NUM_PROXIES` | `1` | No | Number of reverse proxies for client IP detection |
-| `EMAIL_BACKEND` | `django.core.mail.backends.smtp.EmailBackend` | No | Use console backend for dev |
-| `EMAIL_HOST` | `smtp.gmail.com` | No | For production email |
-| `EMAIL_PORT` | `587` | No | |
-| `EMAIL_USE_TLS` | `True` | No | |
-| `EMAIL_HOST_USER` | `user@example.com` | No | |
-| `EMAIL_HOST_PASSWORD` | `app-password` | No | |
-| `DEFAULT_FROM_EMAIL` | `no-reply@app.vsph.in` | No | |
-| `USE_S3` | `True` | No | Set to `True` for S3 media storage |
-| `AWS_S3_ACCESS_KEY_ID` | `AKIA...` | No | Required if `USE_S3=True` |
-| `AWS_S3_SECRET_ACCESS_KEY` | `...` | No | Required if `USE_S3=True` |
-| `AWS_STORAGE_BUCKET_NAME` | `lms-media` | No | Required if `USE_S3=True` |
-| `AWS_S3_REGION_NAME` | `ap-south-1` | No | Defaults to `ap-south-1` |
-| `GUNICORN_WORKERS` | `4` | No | Defaults to 4 |
+Production Compose selects `lms_core.production_settings` for every Django
+process. It refuses development configuration; CORS and CSRF use the exact
+public origin, cookies are secure and path-scoped, and Redis failures are
+not silently ignored. HSTS for the shared hostname is owned by the HTTPS
+edge (Django may report security.W004). Do not change the entire hostname's
+HSTS policy as part of this LMS path rollout.
 
-### Frontend (frontend/.env)
+The production frontend builds with `VITE_API_BASE_URL=/lms/api`, no secrets
+or hardcoded backend URL. Vite and React Router already use `/lms/`.
+The production NGINX image serves the built files, not the Vite server.
 
-| Variable | Example | Required | Notes |
-|----------|---------|----------|-------|
-| `VITE_API_BASE_URL` | `https://app.vsph.in/lms/api` | **Yes** | Must be browser-reachable |
-| `VITE_CSRFTOKEN` | *(optional)* | No | Static CSRF token override |
+## 3. Build, preflight and release
 
-## 3. Startup commands
+Use one project name for the approved environment. Stage the release against
+an isolated database and storage first; do not point staging at customer data.
 
-### Docker Compose (recommended)
+```sh
+dc() { docker compose --env-file .env.production -f docker-compose.production.yml "$@"; }
 
-```bash
-# 1. Clone the repository
-git clone https://github.com/vsph-global/vsph-lms.git
-cd TutorLoom
-
-# 2. Configure environment
-cp .env.example .env
-cp frontend/.env.example frontend/.env
-# Edit .env files with production values
-
-# 3. Build and start all services
-docker compose up -d --build
-
-# 4. Verify all services are healthy
-docker compose ps
-
-# 5. Create the initial organisation and admin
-docker compose exec backend python manage.py create_initial_organization \
-  --name "Acme Academy" --slug "acme-academy" \
-  --admin-email "admin@acme.edu" --password "SecurePassword123" \
-  --batch-name "Batch 1"
-
-# 6. Access the application
-# Frontend:  http://localhost/lms/       (or your public domain)
-# API docs:  http://localhost/lms/api/docs/
-# Django admin: http://localhost/admin/
+dc config --quiet
+dc build backend frontend
+dc run --rm --no-deps backend python manage.py check --deploy --fail-level ERROR
+dc run --rm --no-deps backend python manage.py migrate --plan
 ```
 
-### Production Docker image (standalone)
+Review the deployment-check output and migration plan. Confirm the target
+database and a restorable backup before running any migration. The following
+migration command is a deliberate operator action, not an automatic startup
+step. Do **not** create sample organizations or use demo passwords in production.
 
-```bash
-# Backend
-docker build -t tutorloom-backend .
-docker run -d -p 8000:8000 --env-file .env tutorloom-backend
-
-# Frontend
-docker build -t lms-frontend --build-arg VITE_API_BASE_URL=https://app.vsph.in/lms/api ./frontend
-docker run -d -p 80:80 lms-frontend
+```sh
+# Only after backup, migration review and approval:
+dc run --rm --no-deps backend python manage.py migrate --noinput
+dc run --rm --no-deps backend python manage.py collectstatic --noinput
+dc up -d --no-build backend celery frontend
+dc ps
 ```
 
-> [!IMPORTANT]
-> The backend image starts Gunicorn (production WSGI), not Django's development server.
-> Do not use `runserver` in production.
+Static collection is an explicit step with runtime settings, into a named
+volume read by NGINX. It must succeed; no ignored build failure or Gunicorn
+static-file fallback. Backend startup checks that migrations are current and
+static files exist without migrating or populating the database.
 
-### Manual setup (without Docker)
+Start **one** scheduler only if VSPH has approved scheduled analytics and
+there is no other running beat instance:
 
-Prerequisites: Python 3.13, Poetry 2.x, PostgreSQL, Redis, Node.js 22.22.2
-
-```bash
-# Backend
-git clone https://github.com/vsph-global/vsph-lms.git
-cd TutorLoom
-cp .env.example .env
-# Edit .env with production values
-
-poetry install
-poetry run python manage.py migrate
-poetry run python manage.py create_initial_organization \
-  --name "Acme Academy" --slug "acme-academy" \
-  --admin-email "admin@acme.edu" --password "SecurePassword123" \
-  --batch-name "Batch 1"
-
-# Run backend + worker
-poetry run python manage.py runserver 0.0.0.0:8000 &
-poetry run celery -A lms_core worker -l info &
-
-# Frontend
-cd frontend
-cp .env.example .env
-# Set VITE_API_BASE_URL=https://app.vsph.in/lms/api
-npm ci
-npm run build   # Production build
-npm run preview # Or serve `dist/` with nginx
+```sh
+dc --profile scheduled up -d --no-build celery-beat
 ```
 
-## 4. Security checklist (production)
+Verify real Celery work in staging, not just that the worker process is up.
 
-- [ ] `DEBUG=False`
-- [ ] `SECRET_KEY` is strong and unique
-- [ ] `ALLOWED_HOSTS` includes only trusted domains
-- [ ] `CSRF_TRUSTED_ORIGINS` includes your public domain
-- [ ] `SESSION_COOKIE_PATH=/lms/` and `CSRF_COOKIE_PATH=/lms/`
-- [ ] `SECURE_PROXY_SSL_HEADER` set when behind HTTPS proxy
-- [ ] `USE_X_FORWARDED_HOST=True`
-- [ ] `USE_S3=True` for media uploads in production (or configure a media volume)
-- [ ] Email backend configured (SES or SMTP), not console backend
-- [ ] Strong database password (not the default `postgres`)
-- [ ] Celery worker running alongside the web process
-- [ ] Exactly one Celery beat scheduler (do not run multiple)
-- [ ] TLS terminated at nginx or a load balancer
+## 4. Origin and edge routing
 
-## 5. Health checks
+Only the production frontend/gateway publishes a port, bound to loopback.
+The deployment owner must configure an authenticated/trusted TLS terminator
+or tunnel, **not expose that HTTP port directly**. It must overwrite Host
+with `app.vsph.in` and `X-Real-IP` with the verified client IP; discard
+client-supplied forwarded headers. The internal NGINX forwards a single
+verified address to Django's throttle logic and sets HTTPS explicitly.
+Requests for other hosts are rejected. Do not proxy Admin at root.
 
-```bash
-# All services
-docker compose ps
+| Public path | Contract |
+| --- | --- |
+| `/lms` | GET/HEAD temporary redirect to `/lms/`, preserving query |
+| `/lms/` and client routes | Actual built SPA, including direct refresh |
+| `/lms/assets/*` | Hashed built files; missing assets 404, not SPA |
+| `/lms/branding/*` | Actual public branding files |
+| `/lms/static/*` | Collected Django static files from read-only volume |
+| `/lms/api/*` | Pass full path, query, method, body, Authorization and backend status; no redirect or SPA fallback; never CDN-cache |
+| `/lms/media/*` | Not public in production; authorized API responses provide signed private S3 URLs |
+| All other paths | Not routed to LMS; including `/`, `/crm/*`, root `/api/*` and `/admin/*` |
 
-# Individual service logs
-docker compose logs -f backend
-docker compose logs -f frontend
-docker compose logs -f nginx
-docker compose logs -f celery
+Attach a new, narrowly guarded LMS edge route only after the origin is
+verified. If a route pattern also matches paths such as `/lms-other`, the
+edge must explicitly fall through for those siblings. Do not alter the
+existing CRM Worker, DNS or the apex website. Preserve auth errors and
+prevent credential-bearing redirects to arbitrary hosts. No cache for
+API responses. This config does not create or verify that edge route.
 
-# API health
-curl http://localhost/lms/api/schema/   # OpenAPI schema (200 expected)
-curl http://localhost/lms/              # Frontend SPA (200 expected)
+The NGINX upload limit is 100 MB; verify required upload sizes against the
+actual ingress and storage limits before rollout. The existing browser uses
+LMS-specific JWT storage and independent app authentication. A path prefix
+is not a browser security boundary.
+
+## 5. Smoke tests and rollout
+
+From the approved origin host with a verified local HTTPS ingress:
+
+```sh
+curl -i -H 'Host: app.vsph.in' http://127.0.0.1:8082/lms/
+curl -i -H 'Host: app.vsph.in' http://127.0.0.1:8082/lms/login
+curl -i -H 'Host: app.vsph.in' http://127.0.0.1:8082/lms/api/schema/
+curl -i -H 'Host: app.vsph.in' http://127.0.0.1:8082/lms/api/users/
+curl -i -H 'Host: app.vsph.in' http://127.0.0.1:8082/lms/assets/missing.js
+curl -i -H 'Host: app.vsph.in' http://127.0.0.1:8082/lms/media/private-example
 ```
+
+Expect 200 for SPA/schema, 401 for unauthenticated users (not HTML), and
+404 for missing/private paths. Verify built JS/CSS/branding MIME and no
+root-level LMS assets. Use only authorized synthetic test accounts/data in
+staging to verify login, refresh, logout, invitation/password-reset links,
+two-tenant isolation, role-restricted APIs, real mail delivery, signed S3
+upload/download, and Celery assignment completion. Check old root, CRM and
+marketing URLs before and after enabling the LMS edge route.
+
+Verify `dc ps` and bounded service logs, without exporting credential-bearing
+headers, email contents or signed media URLs. Do not claim production-ready
+until the actual target's dependencies, backups, staging and edge tests pass.
+
+The repository includes an opt-in local gateway smoke test (no real API
+or customer data): build the frontend with `VITE_API_BASE_URL=/lms/api`,
+then run `LMS_NGINX_BIN=/path/to/nginx LMS_NGINX_MIME_TYPES=/path/to/mime.types
+pytest tests/test_production_gateway.py` using the normal test environment.
+It uses the actual NGINX configuration, compiled frontend, and a fake
+loopback API to verify routes, status, body and caching behavior.
 
 ## 6. Rollback
 
-```bash
-# Stop the current stack
-docker compose down
-
-# Roll back to the previous image tag
-docker compose up -d --build
-
-# Database migrations are idempotent; they run on every backend start.
-# If a migration fails, roll back the code and re-run:
-docker compose exec backend python manage.py migrate
-```
-
-## 7. Ports summary
-
-| Service | Container | Host (dev) | Host (production via nginx) |
-|---------|-----------|------------|-----------------------------|
-| nginx reverse proxy | 80 | 80 | 80 (public) |
-| Frontend (Vite dev) | 5173 | 5173 | Not exposed directly |
-| Backend (Gunicorn) | 8000 | 8010 | Not exposed directly |
-| Postgres | 5432 | Not published | Not published |
-| Redis | 6379 | Not published | Not published |
-
-## 8. Related documents
-
-- [`frontend/README.md`](frontend/README.md) — Frontend build, lint, test, and environment variables
-- [`student_mobile_app/README.md`](student_mobile_app/README.md) — Flutter mobile app
-- [`CONTRIBUTING.md`](CONTRIBUTING.md) — Contributing guidelines
-- [`SECURITY.md`](SECURITY.md) — Security policy
-- [`PROJECT_OVERVIEW.md`](PROJECT_OVERVIEW.md) — Architecture and endpoint reference
+Disable only the LMS-specific edge route first if the release misbehaves;
+CRM and root traffic are unaffected. Retain the preceding immutable image
+tags and its collected static files; rebuild/recollect them if necessary.
+Use the prior release's Compose settings and image tags with `--no-build`.
+Review backward compatibility of the database migration before restarting
+old code. Migrations cannot generally be rolled back merely by restarting
+old containers; use the reviewed migration rollback or approved database
+restore plan. Never remove persistent database, Redis or media resources
+as part of an application rollback.

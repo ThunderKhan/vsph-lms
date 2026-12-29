@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Pace Wisdom Solutions Pvt. Ltd.
 // SPDX-License-Identifier: Apache-2.0
 
-import { config } from '@/config'
+import { toAbsUrl } from '@/lib/format'
 
 export function resolveOrgLogoUrl(rawUrl: string | null | undefined): string | null {
   if (!rawUrl) return null
@@ -15,12 +15,5 @@ export function resolveOrgLogoUrl(rawUrl: string | null | undefined): string | n
   ) {
     return trimmed
   }
-  // Backend base URL without the /api API prefix; media lives at
-  // http://localhost:8000/lms/media/ (same host, different path prefix).
-  const baseUrl = (config.api.baseUrl || '').replace(/\/api$/, '')
-  try {
-    return `${baseUrl}${trimmed.startsWith('/') ? '' : '/'}${trimmed}`
-  } catch {
-    return trimmed
-  }
+  return toAbsUrl(trimmed.startsWith('/') ? trimmed : `/${trimmed}`)
 }

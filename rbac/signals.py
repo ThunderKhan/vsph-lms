@@ -124,8 +124,8 @@ def _notify_stakeholders(user, org, role_name):
                     f"This is to inform you that the {type_label.lower()} {user.get_full_name()} "
                     f"({user.email}) has been deactivated globally by the super administrator."
                 ),
-                cta_label="View Members",
-                cta_url=f"{getattr(settings, 'FRONTEND_URL', 'http://localhost:5173').rstrip('/')}/org-admin/dashboard",
+                cta_label="Open LMS",
+                cta_url=f"{getattr(settings, 'FRONTEND_URL', 'http://localhost:5173').rstrip('/')}/lms/",
                 recipient_email=r.email,
                 recipient_name=r.get_full_name(),
                 organization=org,

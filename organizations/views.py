@@ -831,8 +831,8 @@ class BatchStudentViewSet(viewsets.ModelViewSet):
             html_message = render_branded_email(
                 title="Batch Assignment Confirmation",
                 intro=intro,
-                cta_label="Go to Dashboard",
-                cta_url=build_frontend_url("/dashboard"),
+                cta_label="Open LMS",
+                cta_url=build_frontend_url("/lms/"),
                 recipient_email=user.email,
                 recipient_name=user.get_full_name() or user.email,
                 organization=org,

@@ -104,7 +104,7 @@ async function handleErrorResponse(res: Response): Promise<never> {
 
 function handleExpiredSession(): never {
   clearStoredUser()
-  window.location.href = '/login'
+  window.location.href = `${import.meta.env.BASE_URL}login`
   throw new Error('Session expired. Please log in again.')
 }
 
