@@ -5,9 +5,10 @@ import { useState } from 'react'
 import { useSearchParams, Link, useNavigate } from 'react-router-dom'
 import BackButton from '@/components/ui/BackButton'
 import BrandLogo from '@/components/ui/BrandLogo'
-import { acceptInviteApi } from '@/lib/api/auth'
+import { acceptInviteApi, changePasswordApi } from '@/lib/api/auth'
 import { showToast } from '@/lib/toastApi'
 import { Eye, EyeOff } from 'lucide-react'
+import { getStoredUser } from '@/lib/auth'
 
 export default function SetPassword() {
   const navigate = useNavigate()
@@ -17,8 +18,10 @@ export default function SetPassword() {
 
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
+  const [currentPassword, setCurrentPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirm, setShowConfirm] = useState(false)
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -45,11 +48,29 @@ export default function SetPassword() {
 
     setLoading(true)
     try {
-      await acceptInviteApi({ token, password })
+      if (token) {
+        // Invite flow: user clicked an invite link with a token
+        await acceptInviteApi({ token, password })
+      } else {
+        // Temp password flow: user logged in with temp password, now changing it
+        await changePasswordApi({
+          current_password: currentPassword,
+          new_password: password,
+          confirm_password: confirm,
+        })
+      }
       setSuccess(true)
-      showToast('Password set successfully. You can now sign in.', 'success')
-      // small delay so user can see success, then go to login
-      setTimeout(() => navigate('/login', { replace: true }), 800)
+      showToast('Password set successfully.', 'success')
+      // small delay so user can see success, then redirect
+      setTimeout(() => {
+        if (token) {
+          // Invite flow: navigate to login to sign in with new password
+          navigate('/login', { replace: true })
+        } else {
+          // Temp password flow: already logged in, go to student home
+          navigate('/lms/student/home', { replace: true })
+        }
+      }, 800)
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Failed to set password. Please try again or request a new invite.'
@@ -111,6 +132,36 @@ export default function SetPassword() {
           You were invited to join. Create a password to complete your account setup.
         </p>
         <form onSubmit={handleSubmit} className="space-y-4">
+          {!token && (
+            <div>
+              <label
+                htmlFor="currentPassword"
+                className="block text-sm font-medium text-slate-700 mb-1"
+              >
+                Current Password
+              </label>
+              <div className="relative">
+                <input
+                  id="currentPassword"
+                  type={showCurrentPassword ? 'text' : 'password'}
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  placeholder="••••••••"
+                  autoComplete="current-password"
+                  className="w-full px-4 py-2.5 pr-10 rounded-lg border border-slate-300 focus:ring-2 focus:ring-brand-teal focus:border-brand-teal outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowCurrentPassword((p) => !p)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 transition-colors"
+                  aria-label={showCurrentPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showCurrentPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+              <p className="text-xs text-slate-500 mt-1">Your temporary password</p>
+            </div>
+          )}
           <div>
             <label
               htmlFor="password"

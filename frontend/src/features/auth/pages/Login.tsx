@@ -257,6 +257,12 @@ export default function Login() {
       }
 
       appendLoginAudit(trimmedEmail, true);
+      // If the user must change their password (e.g., new account created by admin),
+      // redirect them to the set-password page.
+      if (res.must_change_password) {
+        window.location.replace(`/lms/set-password`);
+        return;
+      }
       const basePath = ROLE_PATHS[defaultRole] || "/student";
       window.location.replace(`/lms${basePath}/home`);
     } catch (err) {

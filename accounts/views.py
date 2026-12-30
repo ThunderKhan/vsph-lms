@@ -34,6 +34,7 @@ from lms_core.email_utils import (
     build_frontend_url,
     render_branded_email,
     send_html_email_via_ses,
+    send_welcome_email,
 )
 from accounts.credential_links import (
     CredentialLinkError,
@@ -347,6 +348,7 @@ class LoginView(APIView):
                 "access": str(refresh.access_token),
                 "user": UserSerializer(user, context={"request": request}).data,
                 "organizations": orgs_data,
+                "must_change_password": user.must_change_password,
             },
             status=status.HTTP_200_OK,
         )
@@ -540,7 +542,8 @@ class ChangePasswordView(APIView):
 
         new_password = serializer.validated_data["new_password"]
         request.user.set_password(new_password)
-        request.user.save(update_fields=["password"])
+        request.user.must_change_password = False
+        request.user.save(update_fields=["password", "must_change_password"])
 
         return Response(
             {"detail": "Password changed successfully."},
@@ -712,12 +715,21 @@ class UserViewSet(
             OrganizationMember.objects.create(
                 organization=organization, user=user, role=role
             )
-        try:
-            _send_invite_link(
-                user.email, organization=organization, created_by=request.user
+            # Generate a temporary password and flag for password change
+            import secrets
+            import string
+
+            temp_password = "".join(
+                secrets.choice(string.ascii_letters + string.digits)
+                for _ in range(12)
             )
-        except Exception:
-            logger.exception("Invite email delivery failed for %s", user.email)
+            user.set_password(temp_password)
+            user.must_change_password = True
+            user.save(update_fields=["password", "must_change_password"])
+            try:
+                send_welcome_email(user.email, temp_password, organization.name)
+            except Exception:
+                logger.exception("Welcome email delivery failed for %s", user.email)
         user.refresh_from_db()
         return Response(
             UserSerializer(user, context={"request": request}).data,

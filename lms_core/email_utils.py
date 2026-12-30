@@ -14,6 +14,8 @@ from rest_framework.exceptions import APIException
 
 from settings.ses_client import ses_client
 
+import requests
+
 logger = logging.getLogger(__name__)
 
 
@@ -331,3 +333,121 @@ def render_branded_assignment_email(
         ctx["title_text"], ctx["brand_html"], ctx["palette"], ctx["avatar"], ctx["recipient"],
         body_content_html, ctx["cta_link"], ctx["button_label"], ctx["footer_text"], ctx["no_reply_text"], ctx["unique_id"]
     )
+
+def send_welcome_email(to_email: str, temp_password: str, org_name: str = "LMS"):
+    """
+    Send welcome email with temporary password via Resend.
+    Falls back to console output if RESEND_API_KEY is not configured.
+    """
+    from django.conf import settings
+
+    resend_api_key = get_secret("RESEND_API_KEY", default="")
+    frontend_base = getattr(settings, "FRONTEND_URL", "http://localhost:5173").rstrip("/")
+
+    # Plain-text fallback body
+    text_body = (
+        f"You have been invited to join {org_name}.\n\n"
+        f"Email: {to_email}\n"
+        f"Temporary Password: {temp_password}\n\n"
+        f"Please log in and change your password immediately.\n"
+        f"Login here: {frontend_base}/login\n"
+    )
+
+    # HTML body
+    html_body = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="UTF-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <title>Welcome to {escape(org_name)}</title>
+      <style>
+        body {{ margin: 0; padding: 24px; background-color: #f8fafc; font-family: sans-serif; }}
+        .card {{ background: #ffffff; border-radius: 24px; overflow: hidden; box-shadow: 0 4px 24px rgba(0,0,0,0.06); border: 1px solid #e2e8f0; }}
+        .card-inner {{ padding: 40px; }}
+        .brand {{ font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; opacity: 0.9; margin-bottom: 12px; color: #ffffff; }}
+        .card-header {{ background-color: #000000; padding: 48px 40px; text-align: left; color: #ffffff; }}
+        .card-body {{ padding: 40px; }}
+        .title {{ font-size: 36px; line-height: 1.1; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 24px; }}
+        .badge {{ display: inline-block; background-color: #f1f5f9; color: #2563eb; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 4px 12px; border-radius: 6px; margin-bottom: 24px; }}
+        .info-box {{ background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 16px; padding: 24px; margin-bottom: 32px; }}
+        .info-row {{ margin-bottom: 12px; }}
+        .info-label {{ font-size: 11px; text-transform: uppercase; color: #64748b; font-weight: 700; }}
+        .info-value {{ font-size: 15px; color: #0f172a; font-weight: 700; }}
+        .cta-button {{ display: inline-block; background-color: #000000; color: #ffffff !important; padding: 18px 48px; border-radius: 12px; text-decoration: none; font-weight: 700; font-size: 16px; box-shadow: 0 10px 15px rgba(0,0,0,0.15); }}
+        .footer {{ border-top: 1px solid #e2e8f0; padding-top: 32px; margin-bottom: 32px; }}
+        .footer-text {{ font-size: 14px; color: #64748b; margin-bottom: 12px; }}
+        .footer-link {{ color: #2563eb; font-size: 13px; text-decoration: none; font-weight: 600; }}
+        .notice-box {{ background-color: #f1f5f9; border-left: 4px solid #2563eb; padding: 20px; border-radius: 12px; }}
+        .notice-title {{ font-size: 11px; font-weight: 800; color: #2563eb; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }}
+        .notice-text {{ font-size: 13px; color: #475569; line-height: 1.5; }}
+      </style>
+    </head>
+    <body>
+      <div style="max-width:600px;margin:0 auto;padding:20px 0;">
+        <div class="card">
+          <div class="card-inner">
+            <div class="brand">VSPH LMS</div>
+            <div class="title">Welcome to {escape(org_name)}</div>
+
+            <div class="badge">New Account</div>
+
+            <div class="info-box">
+              <div class="info-row"><span class="info-label">Email:</span> {escape(to_email)}</div>
+              <div class="info-row"><span class="info-label">Temporary Password:</span> {escape(temp_password)}</div>
+            </div>
+
+            <div style="text-align:center;margin-bottom:40px;">
+              <a href="{escape(frontend_base + '/login', quote=True)}" class="cta-button">Login Now</a>
+            </div>
+
+            <div class="footer">
+              <div class="footer-text">{escape("This is an automated no-reply email. Please do not reply to this message.")}</div>
+              <div style="word-break:break-all;"><a href="{escape(frontend_base + '/login', quote=True)}" class="footer-link">{escape(frontend_base + '/login')}</a></div>
+            </div>
+
+            <div class="notice-box">
+              <div class="notice-title">Notice</div>
+              <div class="notice-text">{escape("Please change your password after your first login for security reasons.")}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </body>
+    </html>
+    """
+
+    resend_api_key = get_secret("RESEND_API_KEY", default="")
+
+    if not resend_api_key:
+        # Dev fallback: print to console
+        print("\n" + "="*60)
+        print("WELCOME EMAIL (DEV MODE - RESEND_API_KEY not set)")
+        print(f"To: {to_email}")
+        print(f"Email: {to_email}")
+        print(f"Temporary Password: {temp_password}")
+        print(f"Login URL: {frontend_base}/login")
+        print("="*60 + "\n")
+        return {"messageId": "dev-mode-print"}
+
+    try:
+        response = requests.post(
+            "https://api.resend.com/emails",
+            headers={
+                "Authorization": f"Bearer {resend_api_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "from": f"LMS <no-reply@{getattr(settings, 'DOMAIN', 'localhost')}>",
+                "to": [to_email],
+                "subject": f"Welcome to {escape(org_name)} - Your Login Credentials",
+                "html": html_body,
+                "text": text_body,
+            },
+            timeout=10,
+        )
+        response.raise_for_status()
+        return response.json()
+    except Exception as e:
+        logger.exception(f"Failed to send welcome email to {to_email}: {e}")
+        raise
