@@ -38,9 +38,8 @@ COPY settings ./settings
 # otherwise Docker creates it root-owned and every upload fails.
 RUN mkdir -p /app/staticfiles /app/media && chown -R app:app /app/staticfiles /app/media
 
-# Collect static files for production serving by nginx (ticket 005).
-# Gunicorn does not serve static files; nginx handles them via the reverse proxy.
-RUN python manage.py collectstatic --noinput 2>/dev/null || true
+# Collect static files as an explicit release step, with runtime settings,
+# into the volume served by the production gateway. No build-time secrets.
 
 USER app
 

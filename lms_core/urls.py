@@ -53,10 +53,11 @@ urlpatterns = [
 # Media files served under /lms/media/ with authentication required.
 # In production (ticket 005), nginx handles this with appropriate caching/auth.
 # Here, Django serves media only to authenticated users.
-urlpatterns += [
-    path(
-        f"{settings.MEDIA_URL.lstrip('/')}<path:path>",
-        login_required(serve),
-        {"document_root": settings.MEDIA_ROOT},
-    ),
-]
+if not settings.USE_S3:
+    urlpatterns += [
+        path(
+            f"{settings.MEDIA_URL.lstrip('/')}<path:path>",
+            login_required(serve),
+            {"document_root": settings.MEDIA_ROOT},
+        ),
+    ]

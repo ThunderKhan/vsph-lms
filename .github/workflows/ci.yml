@@ -52,6 +52,7 @@ jobs:
       DB_PASSWORD: postgres
       DB_HOST: localhost
       DB_PORT: "5432"
+      LMS_TEST_LOCAL_PG_PORT: "5432"
       REDIS_URL: redis://localhost:6379/1
       CELERY_BROKER_URL: memory://
       TEST_IP: 127.0.0.1
