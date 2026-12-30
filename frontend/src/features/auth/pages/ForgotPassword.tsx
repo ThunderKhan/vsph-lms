@@ -43,7 +43,7 @@ export default function ForgotPassword() {
           <h1 className="text-2xl font-bold text-slate-800 mb-4">Check your email</h1>
           <p className="text-slate-600 mb-6">
             If an account exists for <span className="font-medium text-slate-800">{email}</span>,
-            a password reset link has been sent. Please check your inbox.
+            you may receive a password reset link. Please check your inbox.
           </p>
 
           <div className="mt-4 flex justify-center">
