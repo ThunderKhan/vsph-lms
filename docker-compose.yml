@@ -57,6 +57,8 @@ services:
       # Emails print to the container log instead of being sent.
       EMAIL_BACKEND: django.core.mail.backends.console.EmailBackend
       DEFAULT_FROM_EMAIL: no-reply@example.com
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      DOMAIN: ${DOMAIN:-}
 
       # Uploads go to the container filesystem, not S3.
       USE_S3: "False"

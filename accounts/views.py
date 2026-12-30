@@ -751,14 +751,21 @@ class UserViewSet(
             )
             user.set_password(temp_password)
             user.must_change_password = True
-            user.save(update_fields=["password", "must_change_password"])
+            user.is_active = True
+            user.status = User.STATUS_ACTIVE
+            user.save(
+                update_fields=[
+                    "password",
+                    "must_change_password",
+                    "is_active",
+                    "status",
+                ]
+            )
             try:
                 send_welcome_email(user.email, temp_password, organization.name)
             except Exception:
-                if getattr(settings, "LMS_EMAIL_PROVIDER", "") == "resend":
-                    logger.warning("LMS invitation delivery was not accepted")
-                    raise EmailDeliveryError() from None
-                logger.exception("Welcome email delivery failed for %s", user.email)
+                logger.warning("LMS welcome email delivery was not accepted")
+                raise EmailDeliveryError() from None
         user.refresh_from_db()
         return Response(
             UserSerializer(user, context={"request": request}).data,

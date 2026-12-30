@@ -104,19 +104,23 @@ def test_superadmin_creates_invited_user_with_org_membership(platform):
         "role_id": platform["roles"]["teacher"].id,
         "organization_id": platform["org"].id,
     }
-    with patch("accounts.views._send_invite_link") as mock_invite:
+    with patch("accounts.views.send_welcome_email") as mock_welcome:
         res = client.post("/lms/api/users/", payload, format="json")
     assert res.status_code == status.HTTP_201_CREATED, res.data
     assert res.data["email"] == "new.user@lms.com"
-    assert res.data["status"] == User.STATUS_PENDING
+    assert res.data["status"] == User.STATUS_ACTIVE
     user = User.objects.get(email="new.user@lms.com")
-    assert user.is_active is False
+    assert user.is_active is True
+    assert user.must_change_password is True
     assert OrganizationMember.objects.filter(
         organization=platform["org"], user=user, role__name="teacher"
     ).exists()
-    mock_invite.assert_called_once_with(
-        "new.user@lms.com", organization=platform["org"], created_by=platform["superuser"]
-    )
+    mock_welcome.assert_called_once()
+    email, temp_password, org_name = mock_welcome.call_args.args
+    assert email == "new.user@lms.com"
+    assert len(temp_password) == 12
+    assert user.check_password(temp_password)
+    assert org_name == platform["org"].name
 
     # Cannot create superadmins or users without a valid organization.
     bad_role = {**payload, "email": "bad.role@lms.com", "role_id": platform["roles"]["superadmin"].id}

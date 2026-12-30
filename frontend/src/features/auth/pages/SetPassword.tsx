@@ -9,6 +9,7 @@ import { acceptInviteApi, changePasswordApi } from '@/lib/api/auth'
 import { showToast } from '@/lib/toastApi'
 import { Eye, EyeOff } from 'lucide-react'
 import { getStoredUser } from '@/lib/auth'
+import { ROLE_PATHS } from '@/lib/constants'
 
 export default function SetPassword() {
   const navigate = useNavigate()
@@ -33,16 +34,16 @@ export default function SetPassword() {
       setError('Please fill both fields.')
       return
     }
+    if (!token && !currentPassword) {
+      setError('Enter your temporary password.')
+      return
+    }
     if (password !== confirm) {
       setError('Passwords do not match.')
       return
     }
     if (password.length < 8) {
       setError('Password must be at least 8 characters.')
-      return
-    }
-    if (!token) {
-      setError('This invite link is invalid or has expired.')
       return
     }
 
@@ -60,15 +61,16 @@ export default function SetPassword() {
         })
       }
       setSuccess(true)
-      showToast('Password set successfully.', 'success')
+      showToast('Password set successfully. You can now sign in.', 'success')
       // small delay so user can see success, then redirect
       setTimeout(() => {
         if (token) {
           // Invite flow: navigate to login to sign in with new password
           navigate('/login', { replace: true })
         } else {
-          // Temp password flow: already logged in, go to student home
-          navigate('/lms/student/home', { replace: true })
+          const role = getStoredUser()?.role
+          const basePath = (role && ROLE_PATHS[role]) || '/student'
+          navigate(`${basePath}/home`, { replace: true })
         }
       }, 800)
     } catch (err) {
@@ -78,24 +80,6 @@ export default function SetPassword() {
     } finally {
       setLoading(false)
     }
-  }
-
-  // No token in URL â€“ show invalid/expired link message
-  if (!token) {
-    return (
-      <div className="min-h-full flex items-center justify-center bg-slate-50 px-4">
-        <div className="w-full max-w-md bg-white rounded-2xl shadow-xl p-8 border border-slate-200 text-center">
-          <div className="flex justify-center mb-4">
-            <BrandLogo />
-          </div>
-          <h1 className="text-xl font-bold text-slate-800 mb-2">Invalid or expired link</h1>
-          <p className="text-slate-600 text-sm mb-6">
-            This set-password link is missing a token or has expired. Please request a new invite or link from your administrator.
-          </p>
-          <BackButton label="Back to sign in" to="/login" />
-        </div>
-      </div>
-    )
   }
 
   // Success state after setting password
@@ -129,7 +113,9 @@ export default function SetPassword() {
         </div>
         <h1 className="text-2xl font-bold text-slate-800 text-center mb-2">Set your password</h1>
         <p className="text-slate-600 text-sm text-center mb-6">
-          You were invited to join. Create a password to complete your account setup.
+          {token
+            ? 'You were invited to join. Create a password to complete your account setup.'
+            : 'Enter your temporary password and choose a new password.'}
         </p>
         <form onSubmit={handleSubmit} className="space-y-4">
           {!token && (
