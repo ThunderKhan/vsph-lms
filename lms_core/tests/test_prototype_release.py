@@ -85,6 +85,35 @@ assert any('initialized' in m for m in messages)
 del os.environ['LMS_PILOT_BOOTSTRAP']
 check_database(report)
 assert 'pending=0' in messages[-1]
+del os.environ['LMS_PILOT_BOOTSTRAP_PLAN']
+# Simulate an initialized LMS from its owner, not a database created by this
+# release. Fixture-only catalog mutation; adoption itself must not write.
+with connection.cursor() as cur:
+    cur.execute('DROP TABLE vsph_lms_synthetic_pilot_v1')
+denied('not an empty')
+os.environ['LMS_PILOT_ADOPT_EXISTING'] = '1'
+os.environ['LMS_PILOT_BOOTSTRAP'] = '1'
+denied('mutually exclusive')
+del os.environ['LMS_PILOT_BOOTSTRAP']
+check_database(report)
+assert 'schema verified:' in messages[-1] and 'no changes' in messages[-1]
+with connection.cursor() as cur:
+    cur.execute("SELECT to_regclass('public.vsph_lms_synthetic_pilot_v1')")
+    assert cur.fetchone()[0] is None
+    cur.execute("INSERT INTO django_migrations (app,name,applied) VALUES ('test_unknown','9999',now())")
+denied('history differs')
+with connection.cursor() as cur:
+    cur.execute("DELETE FROM django_migrations WHERE app='test_unknown'")
+    cur.execute("ALTER TABLE django_session RENAME COLUMN session_data TO test_missing")
+denied('application columns')
+with connection.cursor() as cur:
+    cur.execute("ALTER TABLE django_session RENAME COLUMN test_missing TO session_data")
+    cur.execute("ALTER TABLE django_session DROP CONSTRAINT django_session_pkey")
+denied('primary keys')
+with connection.cursor() as cur:
+    cur.execute("ALTER TABLE django_session ADD PRIMARY KEY (session_key)")
+check_database(report)
+assert 'schema verified:' in messages[-1]
 from django.contrib.auth import get_user_model
 assert get_user_model().objects.count() == 0
 # No real data/accounts needed; DB-backed Django request through pilot ingress.
