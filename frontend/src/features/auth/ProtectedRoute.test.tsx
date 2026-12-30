@@ -31,7 +31,7 @@ function renderRoute(user: ReturnType<typeof auth.getStoredUser>, allowedRoles: 
     <MemoryRouter initialEntries={['/protected']}>
       <Routes>
         <Route path="/login" element={<div>Login Page</div>} />
-        <Route path="/change-password-required" element={<div>Required Password Change</div>} />
+        <Route path="/set-password" element={<div>Required Password Change</div>} />
         <Route path="/super-admin/home" element={<div>Super Admin Home</div>} />
         <Route path="/institute-admin/home" element={<div>Institute Admin Home</div>} />
         <Route path="/instructor/home" element={<div>Instructor Home</div>} />

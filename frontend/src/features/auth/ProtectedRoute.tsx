@@ -23,7 +23,7 @@ export default function ProtectedRoute({
   }
 
   if (user.must_change_password) {
-    return <Navigate to="/change-password-required" replace />
+    return <Navigate to="/set-password" replace />
   }
 
   const hasAccess = allowedRoles.some(

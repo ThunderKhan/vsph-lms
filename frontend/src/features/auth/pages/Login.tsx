@@ -205,14 +205,14 @@ export default function Login() {
       // Call real backend login API
       const res = await loginApi({ email: trimmedEmail, password });
 
-      if (res.user.must_change_password) {
+      if (res.must_change_password || res.user.must_change_password) {
         clearActAs();
         setStoredOrganizations([]);
         setStoredUser({ id: res.user.id, email: res.user.email, role: "student",
           roles: [], must_change_password: true });
         setStoredToken(res.access);
         setStoredRefreshToken(res.refresh);
-        window.location.replace("/lms/change-password-required");
+        window.location.replace("/lms/set-password");
         return;
       }
 

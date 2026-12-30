@@ -28,7 +28,7 @@ def test_flagged_login_requires_change_and_restricted_jwt_never_upgrades():
     signed = login(client, user.email, OLD)
     assert signed.status_code == 200
     assert signed.data["user"] == {"id": str(user.pk), "email": user.email, "must_change_password": True}
-    assert signed.data["organizations"] == []
+    assert signed.data["organizations"] == [] and signed.data["must_change_password"] is True
     token = signed.data["access"]
     auth(client, token)
     assert client.get(reverse("user-list")).status_code == 403

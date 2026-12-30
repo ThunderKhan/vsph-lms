@@ -45,7 +45,6 @@ class User(AbstractBaseUser, PermissionsMixin, SoftDeleteMixin):
         default=STATUS_ACTIVE,
         help_text="Current lifecycle status for the user account.",
     )
-    must_change_password = models.BooleanField(default=False)
     profile_picture = models.ImageField(upload_to=organization_directory_path, blank=True, null=True, max_length=500)
     is_staff = models.BooleanField(
         default=False,
@@ -60,6 +59,10 @@ class User(AbstractBaseUser, PermissionsMixin, SoftDeleteMixin):
     # Invite / reinvite tracking
     reinvite_count = models.PositiveIntegerField(default=0, help_text="Number of times a reinvite has been sent.")
     last_invited_at = models.DateTimeField(null=True, blank=True, help_text="Timestamp of the most recent invite/reinvite.")
+    must_change_password = models.BooleanField(
+        default=False,
+        help_text="User must change password on next login.",
+    )
 
     # We use email for authentication instead of a username
     USERNAME_FIELD = "email"

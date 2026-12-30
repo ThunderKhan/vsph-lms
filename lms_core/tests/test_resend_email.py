@@ -13,7 +13,7 @@ from django.db import connection
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from lms_core.email_utils import EmailDeliveryError, render_resend_password_reset_email, send_html_email_via_ses
+from lms_core.email_utils import EmailDeliveryError, render_resend_password_reset_email, send_html_email_via_ses, send_welcome_email
 from lms_core.tests.test_prototype import run
 from organizations.models import Organization, OrganizationMember
 from rbac.models import Role
@@ -139,10 +139,11 @@ def test_resend_reset_link_consumed_and_failures_uniform(resend):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_resend_invite_failure_rollback_and_retry(resend, monkeypatch):
+def test_resend_invite_failure_rollback_and_retry(resend, monkeypatch, settings):
     # The pilot profile requires ATOMIC_REQUESTS; exercise its transaction
     # through the real request stack while all HTTP to provider is mocked.
     monkeypatch.setitem(connection.settings_dict, "ATOMIC_REQUESTS", True)
+    settings.LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS = frozenset([RECIPIENT, "pending@example.test"])
     User = get_user_model()
     admin = User.objects.create_superuser(email="operator@example.test", password="Local-fixture-123456")
     org = Organization.objects.create(name="Synthetic Org", slug="synthetic-org")
@@ -159,15 +160,24 @@ def test_resend_invite_failure_rollback_and_retry(resend, monkeypatch):
     accepted = client.post(reverse("user-list"), data, format="json")
     assert accepted.status_code == 201
     user = User.objects.get(email=RECIPIENT)
-    assert not user.is_active and OrganizationMember.objects.filter(user=user, organization=org).exists()
+    assert user.is_active and user.must_change_password
+    assert OrganizationMember.objects.filter(user=user, organization=org).exists()
     from accounts.models import InviteToken
-    token_id = InviteToken.objects.get(user=user, is_revoked=False).pk
-    old_count = user.reinvite_count
+    pending = User.objects.create_user(
+        email="pending@example.test", is_active=False, status=User.STATUS_PENDING
+    )
+    OrganizationMember.objects.create(organization=org, user=pending, role=role)
+    from django.utils import timezone
+    from datetime import timedelta
+    token_id = InviteToken.objects.create(
+        user=pending, token="existing-invite", expires_at=timezone.now() + timedelta(days=7)
+    ).pk
+    old_count = pending.reinvite_count
     resend.return_value.status_code = 503
-    failed_reinvite = client.post(reverse("reinvite", kwargs={"identifier": str(user.pk)}), format="json")
+    failed_reinvite = client.post(reverse("reinvite", kwargs={"identifier": str(pending.pk)}), format="json")
     assert failed_reinvite.status_code == 503
-    user.refresh_from_db()
-    assert user.reinvite_count == old_count
+    pending.refresh_from_db()
+    assert pending.reinvite_count == old_count
     assert InviteToken.objects.filter(pk=token_id, is_revoked=False).exists()
 
 
@@ -183,3 +193,31 @@ def test_crm_branded_reset_template_escapes_values_and_restricts_url():
                   "https://external.example/lms/reset-password?token=bad", "https://app.vsph.in/other?token=bad"):
         with pytest.raises(ValueError):
             render_resend_password_reset_email(recipient_email=RECIPIENT, organization_name="LMS", reset_link=wrong)
+
+
+def test_welcome_uses_guarded_resend_and_canonical_lms_login(resend):
+    secret = "Only-Synthetic-Temporary-Secret"
+    send_welcome_email(RECIPIENT, secret, "Synthetic Org")
+    payload = resend.call_args.kwargs["json"]
+    assert payload["to"] == [RECIPIENT]
+    assert payload["from"] == "noreply@vsph.in"
+    assert "https://app.vsph.in/lms/login" in payload["text"]
+    assert 'href="https://app.vsph.in/lms/login"' in payload["html"]
+    assert secret in payload["text"]  # only the approved mail body carries this temporary password
+    with pytest.raises(EmailDeliveryError):
+        send_welcome_email("not-approved@lms.test", secret, "Synthetic Org")
+    assert resend.call_count == 1
+
+
+def test_welcome_never_prints_credentials_without_real_transport(settings, capsys):
+    synthetic = "Never-Print-This-Temporary-Password"
+    settings.LMS_EMAIL_DISABLED = True
+    with pytest.raises(EmailDeliveryError):
+        send_welcome_email(RECIPIENT, synthetic)
+    settings.LMS_EMAIL_DISABLED = False
+    settings.LMS_EMAIL_PROVIDER = ""
+    settings.EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+    with pytest.raises(EmailDeliveryError):
+        send_welcome_email(RECIPIENT, synthetic)
+    capture = capsys.readouterr()
+    assert synthetic not in capture.out + capture.err

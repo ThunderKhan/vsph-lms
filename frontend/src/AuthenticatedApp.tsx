@@ -8,7 +8,6 @@ import { TenantProvider } from '@/context/TenantContext'
 import ToastContainer from '@/components/ui/Toast'
 import ThemeManager from '@/components/ThemeManager'
 import ProtectedRoute from '@/features/auth/ProtectedRoute'
-import { getStoredUser } from '@/lib/auth'
 import InstituteAdminLayout from '@/layouts/InstituteAdminLayout'
 import InstructorLayout from '@/layouts/InstructorLayout'
 import StudentLayout from '@/layouts/StudentLayout'
@@ -49,12 +48,6 @@ const AdminReporting = lazy(() => import('@/features/institute-admin/reports/Rep
 const AuditLogs = lazy(() => import('@/features/institute-admin/audit/AuditLogs'))
 const AccountSettings = lazy(() => import('@/features/institute-admin/settings/AccountSettings'))
 
-function RequiredPasswordChange() {
-  return getStoredUser()?.must_change_password
-    ? <div className="max-w-lg mx-auto py-10 px-4"><ChangePassword required /></div>
-    : <Navigate to="/login" replace />
-}
-
 function AuthenticatedApp() {
   return (
     <TenantProvider>
@@ -74,7 +67,6 @@ function AuthenticatedApp() {
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/set-password" element={<SetPassword />} />
-        <Route path="/change-password-required" element={<RequiredPasswordChange />} />
 
         <Route
           path="/super-admin"

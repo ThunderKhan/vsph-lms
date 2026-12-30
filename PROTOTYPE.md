@@ -76,16 +76,17 @@ pending migrations always require separately reviewed upgrades.
 
 ## Password-change schema reconciliation
 
-An external LMS operation recorded `accounts.0010_user_must_change_password`
-and added a PostgreSQL `boolean NOT NULL` column with no persistent database
-default before this release. Its original migration source was not present
-in the official repository, its published fork, or their branches. The
-reviewed compatibility migration now records that exact observed shape, with
-a Django model default of false for newly created accounts, and keeps the
-existing migration-history and catalog checks closed. A new empty database
+The official migration in upstream PR #25 recorded
+`accounts.0010_user_must_change_password`, with a PostgreSQL
+`boolean NOT NULL` column and no persistent database default. This is the
+original migration source, not a replacement or duplicate. The Django model
+default is false; existing flag values are not changed. A new empty database
 applies the migration normally; an already initialized matching 138-migration
-pilot is read-only adopted, never re-migrated or modified. All existing flag
-values are preserved.
+pilot is read-only adopted. The adoption guard requires the exact migration
+history and observed column shape. Administratively created users keep the
+official temporary-password welcome workflow; the credential email uses
+the verified mail provider and canonical LMS login path, never console logs.
+
 
 A flagged account can authenticate only to change its password or log out;
 a valid signed, one-time reset/invitation may also set the password and clear

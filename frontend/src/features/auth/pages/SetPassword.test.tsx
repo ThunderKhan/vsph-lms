@@ -9,6 +9,9 @@ import { MemoryRouter } from 'react-router-dom'
 const mockNavigate = vi.fn()
 const mockUseSearchParams = vi.fn()
 const mockAcceptInviteApi = vi.fn()
+const mockChangePasswordApi = vi.fn()
+const mockGetStoredUser = vi.fn()
+const mockClearStoredUser = vi.fn()
 
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom')
@@ -21,6 +24,12 @@ vi.mock('react-router-dom', async () => {
 
 vi.mock('@/lib/api/auth', () => ({
   acceptInviteApi: (...args: unknown[]) => mockAcceptInviteApi(...args),
+  changePasswordApi: (...args: unknown[]) => mockChangePasswordApi(...args),
+}))
+
+vi.mock('@/lib/auth', () => ({
+  getStoredUser: () => mockGetStoredUser(),
+  clearStoredUser: () => mockClearStoredUser(),
 }))
 
 vi.mock('@/lib/toastApi', () => ({
@@ -35,11 +44,21 @@ import { showToast } from '@/lib/toastApi'
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
+  mockGetStoredUser.mockReset()
   vi.useRealTimers()
 })
 
 describe('SetPassword', () => {
-  it('renders invalid/expired link when token is missing', async () => {
+  it('requires a flagged session when the invitation token is missing', async () => {
+    mockUseSearchParams.mockReturnValue([new URLSearchParams('')])
+    const { default: SetPassword } = await import('./SetPassword')
+    render(<MemoryRouter><SetPassword /></MemoryRouter>)
+    expect(screen.getByText(/Invalid or expired link/i)).toBeTruthy()
+    expect(screen.queryByLabelText(/Current Password/i)).toBeNull()
+  })
+
+  it('renders the temporary password form for a flagged session', async () => {
+    mockGetStoredUser.mockReturnValue({ must_change_password: true })
     mockUseSearchParams.mockReturnValue([new URLSearchParams('')])
     const { default: SetPassword } = await import('./SetPassword')
     render(
@@ -47,9 +66,37 @@ describe('SetPassword', () => {
         <SetPassword />
       </MemoryRouter>
     )
-    expect(screen.getByText(/Invalid or expired link/i)).toBeTruthy()
-    expect(screen.getByRole('link', { name: /Back to sign in/i })).toBeTruthy()
+    expect(screen.getByLabelText(/Current Password/i)).toBeTruthy()
+    expect(screen.getByRole('button', { name: /set password/i })).toBeTruthy()
   })
+
+  it('changes the temporary password, clears restricted session and requires sign in', async () => {
+    mockGetStoredUser.mockReturnValue({ must_change_password: true })
+    mockUseSearchParams.mockReturnValue([new URLSearchParams('')])
+    mockChangePasswordApi.mockResolvedValueOnce({})
+    const { default: SetPassword } = await import('./SetPassword')
+    render(
+      <MemoryRouter>
+        <SetPassword />
+      </MemoryRouter>
+    )
+
+    fireEvent.change(screen.getByLabelText(/Current Password/i), { target: { value: 'TempPass123!' } })
+    fireEvent.change(screen.getByLabelText(/New password/i), { target: { value: 'NewPass123!' } })
+    fireEvent.change(screen.getByLabelText(/Confirm password/i, { selector: 'input' }), { target: { value: 'NewPass123!' } })
+    fireEvent.submit(document.querySelector('form') as HTMLFormElement)
+
+    await waitFor(() => {
+      expect(mockChangePasswordApi).toHaveBeenCalledWith({
+        current_password: 'TempPass123!',
+        new_password: 'NewPass123!',
+        confirm_password: 'NewPass123!',
+      })
+    })
+    await new Promise((r) => setTimeout(r, 850))
+    expect(mockClearStoredUser).toHaveBeenCalledOnce()
+    expect(mockNavigate).toHaveBeenCalledWith('/login', { replace: true })
+  }, 10_000)
 
   it('validates form inputs before calling API', async () => {
     mockUseSearchParams.mockReturnValue([new URLSearchParams('token=abc')])

@@ -40,6 +40,7 @@ from lms_core.email_utils import (
     render_branded_email,
     render_resend_password_reset_email,
     send_html_email_via_ses,
+    send_welcome_email,
 )
 from accounts.authentication import PASSWORD_CHANGE_ONLY_CLAIM
 from accounts.credential_links import (
@@ -362,6 +363,7 @@ class LoginView(APIView):
                 "access": str(refresh.access_token),
                 "user": {"id": str(user.pk), "email": user.email, "must_change_password": True},
                 "organizations": [],
+                "must_change_password": True,
             }, status=status.HTTP_200_OK)
 
         orgs_data = [_build_org_data(member) for member in active_memberships]
@@ -378,6 +380,7 @@ class LoginView(APIView):
                 "access": str(refresh.access_token),
                 "user": UserSerializer(user, context={"request": request}).data,
                 "organizations": orgs_data,
+                "must_change_password": user.must_change_password,
             },
             status=status.HTTP_200_OK,
         )
@@ -771,16 +774,31 @@ class UserViewSet(
             OrganizationMember.objects.create(
                 organization=organization, user=user, role=role
             )
-        try:
-            _send_invite_link(
-                user.email, organization=organization, created_by=request.user
+            # Generate a temporary password and flag for password change
+            import secrets
+            import string
+
+            temp_password = "".join(
+                secrets.choice(string.ascii_letters + string.digits)
+                for _ in range(12)
             )
-        except Exception:
-            if getattr(settings, "LMS_EMAIL_PROVIDER", "") == "resend":
-                logger.warning("LMS invitation delivery was not accepted")
-                # Pilot ATOMIC_REQUESTS rolls back the user's creation and token.
+            user.set_password(temp_password)
+            user.must_change_password = True
+            user.is_active = True
+            user.status = User.STATUS_ACTIVE
+            user.save(
+                update_fields=[
+                    "password",
+                    "must_change_password",
+                    "is_active",
+                    "status",
+                ]
+            )
+            try:
+                send_welcome_email(user.email, temp_password, organization.name)
+            except Exception:
+                logger.warning("LMS welcome email delivery was not accepted")
                 raise EmailDeliveryError() from None
-            logger.exception("Invite email delivery failed for %s", user.email)
         user.refresh_from_db()
         return Response(
             UserSerializer(user, context={"request": request}).data,
