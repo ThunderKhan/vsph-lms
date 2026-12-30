@@ -6,7 +6,7 @@ import os
 from urllib.parse import urlsplit
 
 from django.core.exceptions import ImproperlyConfigured, ValidationError
-from django.core.validators import validate_email
+from django.core.validators import EmailValidator
 
 from . import settings as base
 from .settings import *  # noqa: F403
@@ -70,14 +70,24 @@ if LMS_RESEND_ENABLED:
     require(RESEND_API_KEY.startswith("re_") and len(RESEND_API_KEY) >= 20, "RESEND_API_KEY")
     require(os.getenv("DOMAIN") == "vsph.in", "DOMAIN=vsph.in")
     require(base.DEFAULT_FROM_EMAIL == "noreply@vsph.in", "DEFAULT_FROM_EMAIL=noreply@vsph.in")
+    recipient_mode = os.getenv("LMS_PILOT_EMAIL_ALLOW_ALL_VALID_RECIPIENTS", "0")
+    require(recipient_mode in ("0", "1"), "LMS_PILOT_EMAIL_ALLOW_ALL_VALID_RECIPIENTS")
+    LMS_PILOT_EMAIL_ALLOW_ALL_VALID_RECIPIENTS = recipient_mode == "1"
+    raw_recipients = os.getenv("LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS", "")
     LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS = frozenset(
-        address.strip().casefold() for address in os.getenv("LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS", "").split(",")
-        if address.strip()
+        address.strip().casefold() for address in raw_recipients.split(",") if address.strip()
     )
-    require(bool(LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS), "LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS")
+    if LMS_PILOT_EMAIL_ALLOW_ALL_VALID_RECIPIENTS:
+        require(not raw_recipients.strip(),
+                "LMS_PILOT_EMAIL_ALLOW_ALL_VALID_RECIPIENTS=1 with empty LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS")
+    else:
+        require(bool(LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS), "LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS")
+    validate_public_email = EmailValidator(allowlist=[])
     for address in LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS:
+        require(len(address) <= 254 and not any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in address),
+                "LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS")
         try:
-            validate_email(address)
+            validate_public_email(address)
         except ValidationError:
             raise ImproperlyConfigured("Pilot requires valid LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS") from None
 STORAGES = {**base.STORAGES, "default": {"BACKEND": "lms_core.prototype.NoMediaStorage"}}

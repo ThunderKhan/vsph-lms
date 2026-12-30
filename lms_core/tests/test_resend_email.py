@@ -32,6 +32,7 @@ ENABLE_ENV = {
 def resend(settings):
     settings.LMS_EMAIL_DISABLED = False
     settings.LMS_EMAIL_PROVIDER = "resend"
+    settings.LMS_PILOT_EMAIL_ALLOW_ALL_VALID_RECIPIENTS = False
     settings.RESEND_API_KEY = API_KEY
     settings.DEFAULT_FROM_EMAIL = "noreply@vsph.in"
     settings.LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS = frozenset([RECIPIENT])
@@ -45,11 +46,32 @@ def resend(settings):
 @pytest.mark.parametrize("key,value", [
     ("RESEND_API_KEY", ""), ("DOMAIN", "example.test"),
     ("DEFAULT_FROM_EMAIL", "wrong@vsph.in"), ("LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS", ""),
+    ("LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS", "*"),
+    ("LMS_PILOT_EMAIL_ALLOW_ALL_VALID_RECIPIENTS", "yes"),
+    ("LMS_PILOT_EMAIL_ALLOW_ALL_VALID_RECIPIENTS", "1"),  # nonempty list conflicts
 ])
 def test_pilot_rejects_unconfigured_email(key, value):
     result = run("import lms_core.prototype_settings", **{**ENABLE_ENV, key: value})
     assert result.returncode != 0
     assert key in result.stderr
+
+
+def test_broad_delivery_requires_explicit_flag_and_empty_list():
+    code = """
+from lms_core import prototype_settings as profile
+assert profile.LMS_PILOT_EMAIL_ALLOW_ALL_VALID_RECIPIENTS is True
+assert not profile.LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS
+assert profile.LMS_RESEND_ENABLED and profile.LMS_EMAIL_PROVIDER == "resend"
+"""
+    result = run(code, **{**ENABLE_ENV, "LMS_PILOT_EMAIL_ALLOW_ALL_VALID_RECIPIENTS": "1",
+                          "LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS": ""})
+    assert result.returncode == 0, result.stderr
+    for value in ("*", "example@lms.test"):
+        invalid = run("import lms_core.prototype_settings", **{
+            **ENABLE_ENV, "LMS_PILOT_EMAIL_ALLOW_ALL_VALID_RECIPIENTS": "1",
+            "LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS": value,
+        })
+        assert invalid.returncode != 0 and "LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS" in invalid.stderr
 
 
 def test_pilot_email_opt_in_preserves_media_and_edge():
@@ -92,6 +114,25 @@ def test_resend_https_payload_idempotency_and_allowlist(resend):
     assert resend.call_count == 2
 
 
+def test_broad_recipient_transport_accepts_valid_mailboxes_but_not_headers(resend, settings):
+    settings.LMS_PILOT_EMAIL_ALLOW_ALL_VALID_RECIPIENTS = True
+    settings.LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS = frozenset()
+    new_recipient = "new+person@example.test"
+    assert send_html_email_via_ses(**{**PAYLOAD, "recipient_list": [new_recipient]})
+    assert resend.call_args.kwargs["json"]["to"] == [new_recipient]
+    for recipients in ([], None, new_recipient, [None], [""], ["*"], ["x@localhost"],
+                       ["Person <x@example.test>"], ["x@example.test,y@example.test"],
+                       ["x@example.test\r\nBcc:y@example.test"], [" x@example.test"], ["not-an-email"],
+                       [new_recipient, "invalid"]):
+        with pytest.raises(EmailDeliveryError):
+            send_html_email_via_ses(**{**PAYLOAD, "recipient_list": recipients})
+    with pytest.raises(EmailDeliveryError):
+        send_html_email_via_ses(**{**PAYLOAD, "reply_to": ["x@example.test\r\nCc:y@example.test"]})
+    with pytest.raises(EmailDeliveryError):
+        send_html_email_via_ses(**{**PAYLOAD, "subject": "unsafe\r\nBcc:y@example.test"})
+    assert resend.call_count == 1
+
+
 @pytest.mark.parametrize("code", [301, 401, 403, 429, 500])
 def test_resend_errors_are_generic_no_fallback(resend, code):
     resend.return_value.status_code = code
@@ -113,7 +154,11 @@ def test_resend_malformed_and_timeout(resend):
 
 
 @pytest.mark.django_db
-def test_resend_reset_link_consumed_and_failures_uniform(resend):
+@pytest.mark.parametrize("broad", [False, True])
+def test_resend_reset_link_consumed_and_failures_uniform(resend, settings, broad):
+    if broad:
+        settings.LMS_PILOT_EMAIL_ALLOW_ALL_VALID_RECIPIENTS = True
+        settings.LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS = frozenset()
     user = get_user_model().objects.create_user(email=RECIPIENT, password="Local-fixture-123456")
     client = APIClient()
     url = reverse("forgot_password")
@@ -133,17 +178,23 @@ def test_resend_reset_link_consumed_and_failures_uniform(resend):
     assert user.check_password("New-fixture-123456")
     resend.return_value.status_code = 503
     failed = client.post(url, {"email": RECIPIENT}, format="json")
+    count = resend.call_count
     missing = client.post(url, {"email": "missing@example.test"}, format="json")
+    assert resend.call_count == count
     assert failed.status_code == missing.status_code == 200
     assert failed.data == missing.data == response.data
 
 
 @pytest.mark.django_db(transaction=True)
-def test_resend_invite_failure_rollback_and_retry(resend, monkeypatch, settings):
+@pytest.mark.parametrize("broad", [False, True])
+def test_resend_invite_failure_rollback_and_retry(resend, monkeypatch, settings, broad):
     # The pilot profile requires ATOMIC_REQUESTS; exercise its transaction
     # through the real request stack while all HTTP to provider is mocked.
     monkeypatch.setitem(connection.settings_dict, "ATOMIC_REQUESTS", True)
-    settings.LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS = frozenset([RECIPIENT, "pending@example.test"])
+    settings.LMS_PILOT_EMAIL_ALLOW_ALL_VALID_RECIPIENTS = broad
+    settings.LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS = (
+        frozenset() if broad else frozenset([RECIPIENT, "pending@example.test"])
+    )
     User = get_user_model()
     admin = User.objects.create_superuser(email="operator@example.test", password="Local-fixture-123456")
     org = Organization.objects.create(name="Synthetic Org", slug="synthetic-org")
@@ -152,6 +203,17 @@ def test_resend_invite_failure_rollback_and_retry(resend, monkeypatch, settings)
     client.force_authenticate(admin)
     data = {"email": RECIPIENT, "first_name": "Demo", "last_name": "Learner",
             "role_id": role.id, "organization_id": org.id}
+    if broad:
+        # A legitimate new recipient is allowed only through the existing
+        # application policy: unauthenticated and ordinary users cannot invite.
+        client.force_authenticate(user=None)
+        assert client.post(reverse("user-list"), data, format="json").status_code == 401
+        ordinary = User.objects.create_user(email="ordinary@example.test", password="Local-fixture-123456")
+        client.force_authenticate(ordinary)
+        assert client.post(reverse("user-list"), data, format="json").status_code == 403
+        assert not User.all_objects.filter(email=RECIPIENT).exists()
+        assert resend.call_count == 0
+        client.force_authenticate(admin)
     resend.return_value.status_code = 429
     failed = client.post(reverse("user-list"), data, format="json")
     assert failed.status_code == 503, failed.data

@@ -13,6 +13,8 @@ from urllib.parse import urlparse
 
 from botocore.exceptions import BotoCoreError, ClientError
 from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import EmailValidator
 from rest_framework import status
 from rest_framework.exceptions import APIException
 
@@ -228,16 +230,44 @@ def render_resend_password_reset_email(*, recipient_email: str, organization_nam
 
 
 
-def ensure_email_recipients(recipients):
-    """Pilot recipient boundary; no arbitrary mail outside approved test addresses."""
-    if getattr(settings, "LMS_EMAIL_PROVIDER", "") == "resend":
-        allowed = settings.LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS
-        if not recipients or any(address.casefold() not in allowed for address in recipients):
+def _contains_header_controls(value):
+    return not isinstance(value, str) or any(ord(ch) < 32 or ord(ch) == 127 for ch in value)
+
+
+# Accept individual mailbox addresses, not display-name lists or local relay
+# aliases. The provider receives a JSON array, never an interpolated header.
+_validate_public_email = EmailValidator(allowlist=[])
+
+
+def _ensure_resend_mailboxes(addresses):
+    if not isinstance(addresses, (list, tuple)) or not addresses:
+        raise EmailDeliveryError()
+    for address in addresses:
+        if (_contains_header_controls(address) or len(address) > 254
+                or any(ch.isspace() for ch in address)):
             raise EmailDeliveryError()
+        try:
+            _validate_public_email(address)
+        except ValidationError:
+            raise EmailDeliveryError() from None
+
+
+def ensure_email_recipients(recipients):
+    """Restricted by default; only explicit broad delivery accepts other valid LMS mailboxes."""
+    if getattr(settings, "LMS_EMAIL_PROVIDER", "") == "resend":
+        _ensure_resend_mailboxes(recipients)
+        if not getattr(settings, "LMS_PILOT_EMAIL_ALLOW_ALL_VALID_RECIPIENTS", False):
+            allowed = settings.LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS
+            if any(address.casefold() not in allowed for address in recipients):
+                raise EmailDeliveryError()
 
 
 def _send_html_email_via_resend(*, source, subject, text_body, html_body, recipient_list, reply_to):
     ensure_email_recipients(recipient_list)
+    if reply_to:
+        _ensure_resend_mailboxes(reply_to)
+    if _contains_header_controls(source) or _contains_header_controls(subject):
+        raise EmailDeliveryError()
     payload = {"from": source, "to": recipient_list, "subject": subject, "text": text_body, "html": html_body}
     if reply_to:
         payload["reply_to"] = reply_to
