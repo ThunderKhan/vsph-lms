@@ -110,10 +110,15 @@ Store the key only in Render secret environment settings.
 | `LMS_PILOT_EMAIL_ENABLED` | `1` only after approval and verification; omit or `0` to keep mail off |
 | `RESEND_API_KEY` | Secret, domain-scoped sending permission |
 | `DOMAIN`, `DEFAULT_FROM_EMAIL` | `vsph.in`, `noreply@vsph.in` |
-| `LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS` | Comma-separated approved owner/test mailboxes, no real students |
+| `LMS_PILOT_EMAIL_ALLOW_ALL_VALID_RECIPIENTS` | Default `0` (explicit list only); set `1` only with owner approval for broad LMS transactional mail |
+| `LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS` | Default mode: comma-separated approved mailboxes; broad mode: empty (do not use wildcards) |
 
-Keep all secure pilot/edge/database settings and `USE_S3=False`. The pilot
-must never send to recipients outside its explicit list. The existing reset
+Keep all secure pilot/edge/database settings and `USE_S3=False`. Default
+delivery remains restricted to the explicit list. Broad delivery and a
+nonempty list cannot be configured together. Broad delivery validates each
+individual mailbox and only applies to existing LMS-authorized mail flows;
+it adds no relay endpoint or scheduled send, and does not authorize importing
+real student data under this incomplete hosting profile. The existing reset
 and invitation credential-link code stays responsible for authentication,
 expiry, and one-time token consumption. Resend acceptance is not proof of
 inbox delivery. Password reset responses are uniform even on provider failure;
@@ -124,7 +129,9 @@ credential emails. No bulk/file uploads are enabled.
 
 Local and hosted tests use mocked HTTP only. After operator approval, test
 one owner-controlled mailbox end to end, including link consumption, before
-adding more allowed recipients; never email a real learner from this pilot.
+expanding delivery. Enable broad delivery only after owner approval,
+canonical URL/verified domain checks and reviewing the intended recipient
+scope. Existing auth, tenant rules and reset throttling are unchanged.
 Current free quota is 100/day and 3,000/month per Resend team; do not enable
 paid overages.
 
