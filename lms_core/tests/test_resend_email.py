@@ -1,0 +1,185 @@
+# SPDX-FileCopyrightText: 2026 Pace Wisdom Solutions Pvt. Ltd.
+# SPDX-License-Identifier: Apache-2.0
+
+"""Resend pilot is opt-in; tests use the real flows with fake HTTP transport."""
+from unittest.mock import Mock, patch
+from urllib.parse import parse_qs, urlsplit
+import uuid
+
+import pytest
+import requests
+from django.contrib.auth import get_user_model
+from django.db import connection
+from django.urls import reverse
+from rest_framework.test import APIClient
+
+from lms_core.email_utils import EmailDeliveryError, render_resend_password_reset_email, send_html_email_via_ses
+from lms_core.tests.test_prototype import run
+from organizations.models import Organization, OrganizationMember
+from rbac.models import Role
+
+RECIPIENT = "pilot@lms.test"
+API_KEY = "re_synthetic_only_never_sent"
+PAYLOAD = dict(subject="Test", text_body="synthetic text", html_body="<p>synthetic</p>", recipient_list=[RECIPIENT])
+ENABLE_ENV = {
+    "LMS_PILOT_EMAIL_ENABLED": "1", "RESEND_API_KEY": API_KEY,
+    "DOMAIN": "vsph.in", "DEFAULT_FROM_EMAIL": "noreply@vsph.in",
+    "LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS": RECIPIENT,
+}
+
+
+@pytest.fixture
+def resend(settings):
+    settings.LMS_EMAIL_DISABLED = False
+    settings.LMS_EMAIL_PROVIDER = "resend"
+    settings.RESEND_API_KEY = API_KEY
+    settings.DEFAULT_FROM_EMAIL = "noreply@vsph.in"
+    settings.LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS = frozenset([RECIPIENT])
+    settings.FRONTEND_URL = "https://app.vsph.in"
+    with patch("lms_core.email_utils.requests.post") as sender:
+        sender.return_value = Mock(status_code=200)
+        sender.return_value.json.return_value = {"id": str(uuid.uuid4())}
+        yield sender
+
+
+@pytest.mark.parametrize("key,value", [
+    ("RESEND_API_KEY", ""), ("DOMAIN", "example.test"),
+    ("DEFAULT_FROM_EMAIL", "wrong@vsph.in"), ("LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS", ""),
+])
+def test_pilot_rejects_unconfigured_email(key, value):
+    result = run("import lms_core.prototype_settings", **{**ENABLE_ENV, key: value})
+    assert result.returncode != 0
+    assert key in result.stderr
+
+
+def test_pilot_email_opt_in_preserves_media_and_edge():
+    result = run("""
+import django
+django.setup()
+from django.conf import settings
+from django.test import RequestFactory
+from django.http import HttpResponse
+from lms_core.prototype import PilotBoundary, NoMediaStorage
+assert not settings.LMS_EMAIL_DISABLED and settings.LMS_EMAIL_PROVIDER == 'resend'
+assert settings.EMAIL_BACKEND.endswith('dummy.EmailBackend')
+boundary = PilotBoundary(lambda request: HttpResponse(status=202))
+factory = RequestFactory()
+assert boundary(factory.post('/lms/api/auth/forgot-password/')).status_code == 404
+headers={'HTTP_X_LMS_EDGE_TOKEN': settings.LMS_EDGE_TOKEN, 'HTTP_X_LMS_CLIENT_IP':'127.0.0.1'}
+for path in ('/lms/api/auth/forgot-password/', '/lms/api/auth/reset-password/', '/lms/api/users/', '/lms/api/users/123/reinvite/'):
+    assert boundary(factory.post(path, **headers)).status_code == 202
+assert boundary(factory.post('/lms/api/users/bulk-upload/', **headers)).status_code == 503
+assert boundary(factory.post('/admin/', **headers)).status_code == 404
+assert settings.STORAGES['default']['BACKEND'].endswith('NoMediaStorage')
+""", **ENABLE_ENV)
+    assert result.returncode == 0, result.stderr
+
+
+def test_resend_https_payload_idempotency_and_allowlist(resend):
+    accepted = resend.return_value.json.return_value["id"]
+    assert send_html_email_via_ses(**PAYLOAD) == {"MessageId": accepted}
+    args, kwargs = resend.call_args
+    assert args == ("https://api.resend.com/emails",)
+    assert kwargs["timeout"] == (3, 5) and kwargs["allow_redirects"] is False
+    assert kwargs["headers"]["Authorization"] == f"Bearer {API_KEY}"
+    assert kwargs["json"] == {"from": "noreply@vsph.in", "to": [RECIPIENT], "subject": "Test",
+                               "text": "synthetic text", "html": "<p>synthetic</p>"}
+    key = kwargs["headers"]["Idempotency-Key"]
+    send_html_email_via_ses(**PAYLOAD)
+    assert key == resend.call_args.kwargs["headers"]["Idempotency-Key"]
+    with pytest.raises(EmailDeliveryError):
+        send_html_email_via_ses(**{**PAYLOAD, "recipient_list": ["unapproved@example.test"]})
+    assert resend.call_count == 2
+
+
+@pytest.mark.parametrize("code", [301, 401, 403, 429, 500])
+def test_resend_errors_are_generic_no_fallback(resend, code):
+    resend.return_value.status_code = code
+    resend.return_value.json.return_value = {"message": "sensitive provider response"}
+    with pytest.raises(EmailDeliveryError) as exc:
+        send_html_email_via_ses(**PAYLOAD)
+    assert str(exc.value.detail) == EmailDeliveryError.default_detail
+    assert resend.call_count == 1
+
+
+def test_resend_malformed_and_timeout(resend):
+    resend.return_value.json.return_value = {"id": "not a provider UUID"}
+    with pytest.raises(EmailDeliveryError):
+        send_html_email_via_ses(**PAYLOAD)
+    resend.side_effect = requests.Timeout("sensitive transport detail")
+    with pytest.raises(EmailDeliveryError) as exc:
+        send_html_email_via_ses(**PAYLOAD)
+    assert str(exc.value.detail) == EmailDeliveryError.default_detail
+
+
+@pytest.mark.django_db
+def test_resend_reset_link_consumed_and_failures_uniform(resend):
+    user = get_user_model().objects.create_user(email=RECIPIENT, password="Local-fixture-123456")
+    client = APIClient()
+    url = reverse("forgot_password")
+    response = client.post(url, {"email": RECIPIENT}, format="json")
+    assert response.status_code == 200
+    payload = resend.call_args.kwargs["json"]
+    assert "#001B44" in payload["html"] and "Innovation. Technology. People." in payload["html"]
+    text_url = next(word for word in payload["text"].split() if word.startswith("https://"))
+    parsed = urlsplit(text_url)
+    assert (parsed.scheme, parsed.netloc, parsed.path) == ("https", "app.vsph.in", "/lms/reset-password")
+    token = parse_qs(parsed.query)["token"][0]
+    verify = client.get(reverse("verify_invite"), {"token": token})
+    assert verify.status_code == 200
+    updated = client.post(reverse("reset_password"), {"token": token, "password": "New-fixture-123456"}, format="json")
+    assert updated.status_code == 200
+    user.refresh_from_db()
+    assert user.check_password("New-fixture-123456")
+    resend.return_value.status_code = 503
+    failed = client.post(url, {"email": RECIPIENT}, format="json")
+    missing = client.post(url, {"email": "missing@example.test"}, format="json")
+    assert failed.status_code == missing.status_code == 200
+    assert failed.data == missing.data == response.data
+
+
+@pytest.mark.django_db(transaction=True)
+def test_resend_invite_failure_rollback_and_retry(resend, monkeypatch):
+    # The pilot profile requires ATOMIC_REQUESTS; exercise its transaction
+    # through the real request stack while all HTTP to provider is mocked.
+    monkeypatch.setitem(connection.settings_dict, "ATOMIC_REQUESTS", True)
+    User = get_user_model()
+    admin = User.objects.create_superuser(email="operator@example.test", password="Local-fixture-123456")
+    org = Organization.objects.create(name="Synthetic Org", slug="synthetic-org")
+    role, _ = Role.objects.get_or_create(name="student")
+    client = APIClient()
+    client.force_authenticate(admin)
+    data = {"email": RECIPIENT, "first_name": "Demo", "last_name": "Learner",
+            "role_id": role.id, "organization_id": org.id}
+    resend.return_value.status_code = 429
+    failed = client.post(reverse("user-list"), data, format="json")
+    assert failed.status_code == 503, failed.data
+    assert not User.all_objects.filter(email=RECIPIENT).exists()
+    resend.return_value.status_code = 200
+    accepted = client.post(reverse("user-list"), data, format="json")
+    assert accepted.status_code == 201
+    user = User.objects.get(email=RECIPIENT)
+    assert not user.is_active and OrganizationMember.objects.filter(user=user, organization=org).exists()
+    from accounts.models import InviteToken
+    token_id = InviteToken.objects.get(user=user, is_revoked=False).pk
+    old_count = user.reinvite_count
+    resend.return_value.status_code = 503
+    failed_reinvite = client.post(reverse("reinvite", kwargs={"identifier": str(user.pk)}), format="json")
+    assert failed_reinvite.status_code == 503
+    user.refresh_from_db()
+    assert user.reinvite_count == old_count
+    assert InviteToken.objects.filter(pk=token_id, is_revoked=False).exists()
+
+
+def test_crm_branded_reset_template_escapes_values_and_restricts_url():
+    link = "https://app.vsph.in/lms/reset-password?token=fake&other=synthetic"
+    result = render_resend_password_reset_email(
+        recipient_email="<img onerror=example>", organization_name="<script>example</script>", reset_link=link
+    )
+    assert "&lt;img onerror=" in result and "&lt;script&gt;" in result
+    assert "<script>" not in result and "token=fake&amp;other=synthetic" in result
+    assert "vsph-logo-email.png" in result and "#00255A" in result
+    for wrong in ("http://app.vsph.in/lms/reset-password?token=bad", "javascript:bad",
+                  "https://external.example/lms/reset-password?token=bad", "https://app.vsph.in/other?token=bad"):
+        with pytest.raises(ValueError):
+            render_resend_password_reset_email(recipient_email=RECIPIENT, organization_name="LMS", reset_link=wrong)

@@ -74,11 +74,44 @@ tables are created or changed, and no accounts/passwords are changed.
 A failure remains closed. Keep the adoption flag on later cold starts;
 pending migrations always require separately reviewed upgrades.
 
+## Optional Resend mail (off by default)
+
+The free origin cannot reach standard SMTP ports. Use Resend's HTTPS API
+through the existing email helper only; do not add SMTP or SES fallback.
+Before enabling mail, the company owner must confirm `vsph.in` is **Verified**
+in Resend and use a sending-only project API key scoped to that domain. DNS
+records alone are not evidence that the provider has verified the domain.
+Store the key only in Render secret environment settings.
+
+| Variable | Value |
+|---|---|
+| `LMS_PILOT_EMAIL_ENABLED` | `1` only after approval and verification; omit or `0` to keep mail off |
+| `RESEND_API_KEY` | Secret, domain-scoped sending permission |
+| `DOMAIN`, `DEFAULT_FROM_EMAIL` | `vsph.in`, `noreply@vsph.in` |
+| `LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS` | Comma-separated approved owner/test mailboxes, no real students |
+
+Keep all secure pilot/edge/database settings and `USE_S3=False`. The pilot
+must never send to recipients outside its explicit list. The existing reset
+and invitation credential-link code stays responsible for authentication,
+expiry, and one-time token consumption. Resend acceptance is not proof of
+inbox delivery. Password reset responses are uniform even on provider failure;
+authorized invite/reinvite failure rolls back pending account/token changes.
+The reset email uses the VSPH CRM's navy header/footer and table-based HTML
+layout, plus a plaintext alternative. Turn off provider click/open tracking for
+credential emails. No bulk/file uploads are enabled.
+
+Local and hosted tests use mocked HTTP only. After operator approval, test
+one owner-controlled mailbox end to end, including link consumption, before
+adding more allowed recipients; never email a real learner from this pilot.
+Current free quota is 100/day and 3,000/month per Resend team; do not enable
+paid overages.
+
 ## Limitations
 
-* Invitations, forgot/reset email, and transactional mail are unavailable; no
-  reset links or tokens are logged. No S3, download URLs, or file uploads.
-  Database-only operations and fileless forms keep their normal permissions.
+* Mail, including password reset and invitations, is unavailable unless the
+  above opt-in is configured. No reset links or tokens are logged. No S3,
+  download URLs, or file uploads. Database-only operations and fileless forms
+  keep their normal permissions.
 * Jobs dispatched by a request run inline. There is no durable queue, independent
   worker or periodic analytics scheduler. Large or long-running jobs are not
   supported. Redis errors fail closed for authentication throttling.

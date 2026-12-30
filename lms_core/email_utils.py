@@ -1,8 +1,12 @@
 # SPDX-FileCopyrightText: 2026 Pace Wisdom Solutions Pvt. Ltd.
 # SPDX-License-Identifier: Apache-2.0
 
+from hashlib import sha256
+import json
 import logging
 import uuid
+
+import requests
 from email.utils import formataddr
 from html import escape
 from urllib.parse import urlparse
@@ -186,6 +190,79 @@ def resolve_from_email(organization=None) -> str:
     return from_email
 
 
+def render_resend_password_reset_email(*, recipient_email: str, organization_name: str, reset_link: str) -> str:
+    """CRM-branded credential email adapted from its first-party templates.
+
+    Source: vsph-global/crm-vsph @ 0d316b56, backend/src/lib/email-templates.js.
+    The only credential URL is the application's existing signed reset link.
+    """
+    parsed = urlparse(reset_link)
+    if (any(ord(ch) <= 32 or ord(ch) == 127 for ch in reset_link)
+            or parsed.scheme != "https" or parsed.netloc != "app.vsph.in"
+            or parsed.path != "/lms/reset-password" or not parsed.query or parsed.fragment):
+        raise ValueError("Invalid email destination")
+    href = escape(reset_link, quote=True)
+    account = escape(recipient_email)
+    organization = escape(organization_name or "VSPH LMS")
+    return f'''<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Reset your LMS password</title></head>
+<body style="margin:0;padding:0;background:#ffffff;color:#334155;font-family:Arial,Helvetica,sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background:#ffffff">
+<tr><td bgcolor="#001B44" style="background:#001B44;padding:30px 20px;text-align:center">
+<img src="https://app.vsph.in/vsph-logo-email.png" alt="VSPH" width="200" style="display:block;width:200px;max-width:100%;height:auto;border:0;margin:0 auto;color:#ffffff;font:700 22px Arial,Helvetica,sans-serif">
+<p style="color:#ffffff;margin:10px 0 0;font:600 14px/1.5 Arial,Helvetica,sans-serif">Learning Management System</p>
+</td></tr>
+<tr><td style="padding:28px 24px;font:16px/1.65 Arial,Helvetica,sans-serif;overflow-wrap:anywhere;word-break:break-word">
+<p style="margin:0 0 12px;color:#0069C8;font-size:14px;font-weight:700">Account security</p>
+<h1 style="margin:0 0 20px;color:#00255A;font-size:28px;font-weight:700;line-height:1.25">Reset your password</h1>
+<p style="margin:0 0 16px">We received a request to reset the password for your account with {organization}.</p>
+<p style="margin:0 0 16px"><strong>Account:</strong> {account}</p>
+<p style="margin:0 0 16px">Choose a new password using the button below.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px"><tr><td bgcolor="#00255A" style="background:#00255A;border-radius:4px"><a href="{href}" style="display:inline-block;border:1px solid #00255A;padding:12px 20px;color:#ffffff;font:600 16px/1.4 Arial,Helvetica,sans-serif;text-decoration:none">Reset password</a></td></tr></table>
+<p style="margin:0 0 16px;color:#334155;font-size:14px;line-height:1.65">This link expires. If you did not request a password reset, you can safely ignore this email.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse"><tr><td style="border-top:1px solid #D5DEE7;padding-top:18px;color:#334155;font:14px/1.6 Arial,Helvetica,sans-serif">If the button doesn't work, copy and paste this link into your browser:<br><a href="{href}" style="color:#0069C8;text-decoration:underline;word-break:break-all;overflow-wrap:anywhere">{href}</a></td></tr></table>
+</td></tr>
+<tr><td bgcolor="#001B44" style="background:#001B44;padding:30px 20px;text-align:center;color:#bfcddd;font:13px/1.6 Arial,Helvetica,sans-serif"><p style="margin:0 0 8px;font-size:16px;font-weight:700;color:#ffffff">VSPH</p><p style="margin:0 0 6px">Innovation. Technology. People.</p><p style="margin:0 0 6px"><a href="https://vsph.in/" style="color:#9bc9ff;text-decoration:underline">vsph.in</a></p><p style="margin:0;font-size:12px">Automated account security message.</p></td></tr>
+</table></body></html>'''
+
+
+
+def ensure_email_recipients(recipients):
+    """Pilot recipient boundary; no arbitrary mail outside approved test addresses."""
+    if getattr(settings, "LMS_EMAIL_PROVIDER", "") == "resend":
+        allowed = settings.LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS
+        if not recipients or any(address.casefold() not in allowed for address in recipients):
+            raise EmailDeliveryError()
+
+
+def _send_html_email_via_resend(*, source, subject, text_body, html_body, recipient_list, reply_to):
+    ensure_email_recipients(recipient_list)
+    payload = {"from": source, "to": recipient_list, "subject": subject, "text": text_body, "html": html_body}
+    if reply_to:
+        payload["reply_to"] = reply_to
+    # Stable for a retry of the identical message; no plaintext token/address
+    # in request headers. The call is bounded and never redirected or retried
+    # to another provider. A 2xx + valid ID means accepted, not delivered.
+    digest = sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    try:
+        response = requests.post(
+            "https://api.resend.com/emails",
+            headers={"Authorization": f"Bearer {settings.RESEND_API_KEY}",
+                     "Idempotency-Key": f"lms/{digest}"},
+            json=payload, timeout=(3, 5), allow_redirects=False,
+        )
+        if not 200 <= response.status_code < 300:
+            raise EmailDeliveryError()
+        message_id = str(uuid.UUID(response.json()["id"]))
+    except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError):
+        # Provider responses and exceptions may contain addresses, body or
+        # credentials. Account endpoints must never expose/log those details.
+        raise EmailDeliveryError() from None
+    return {"MessageId": message_id}
+
+
+
 def send_html_email_via_ses(
     *,
     subject: str,
@@ -202,6 +279,12 @@ def send_html_email_via_ses(
 
     if reply_to_addresses is None and organization and getattr(organization, "contact_email", ""):
         reply_to_addresses = [organization.contact_email]
+
+    if getattr(settings, "LMS_EMAIL_PROVIDER", "") == "resend":
+        return _send_html_email_via_resend(
+            source=source, subject=subject, text_body=text_body, html_body=html_body,
+            recipient_list=recipient_list, reply_to=reply_to_addresses,
+        )
 
     from unittest.mock import Mock
     from lms_core.settings import get_secret

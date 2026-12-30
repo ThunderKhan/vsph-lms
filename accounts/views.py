@@ -33,8 +33,10 @@ from rbac.models import Role, UserRole
 from rbac.permissions import IsSuperAdmin, IsSelf
 from lms_core.email_utils import (
     EmailDeliveryError,
+    ensure_email_recipients,
     build_frontend_url,
     render_branded_email,
+    render_resend_password_reset_email,
     send_html_email_via_ses,
 )
 from accounts.credential_links import (
@@ -129,6 +131,7 @@ def _send_invite_link(user_email: str, organization=None, created_by=None):
     """
     if getattr(settings, 'LMS_EMAIL_DISABLED', False):
         raise EmailDeliveryError('Email invitations are disabled in this pilot.')
+    ensure_email_recipients([user_email])
     with transaction.atomic():
         user = User.objects.select_for_update().get(email=user_email)
         # A concurrent invitation acceptance may have activated this account
@@ -239,6 +242,15 @@ def _send_password_reset_link(user_email: str, organization=None):
         organization=organization,
         footer_note="If you did not request a password reset, you can safely ignore this email.",
     )
+
+    if getattr(settings, "LMS_EMAIL_PROVIDER", "") == "resend":
+        text_message = (
+            f"Reset your {organization_name} password using the link below: {reset_link}\n"
+            "This link expires. If you did not request a reset, ignore this email."
+        )
+        html_message = render_resend_password_reset_email(
+            recipient_email=user_email, organization_name=organization_name, reset_link=reset_link,
+        )
 
     send_html_email_via_ses(
         subject="Reset your LMS password",
@@ -391,14 +403,23 @@ class ForgotPasswordView(APIView):
         user = candidates[0] if len(candidates) == 1 else None
         if user and user.is_active and user.effective_status == User.STATUS_ACTIVE:
             membership = _get_active_org_memberships(user).first()
-            _send_password_reset_link(
-                user.email,
-                organization=getattr(membership, "organization", None),
-            )
+            try:
+                _send_password_reset_link(
+                    user.email,
+                    organization=getattr(membership, "organization", None),
+                )
+            except EmailDeliveryError:
+                if getattr(settings, "LMS_EMAIL_PROVIDER", "") != "resend":
+                    raise
+                # Match the nonexistent-account response; no provider message
+                # or recipient identifying information escapes.
+                logger.warning("LMS password reset delivery was not accepted")
 
         return Response(
             {
                 "detail": (
+                    "If the address is eligible, check your inbox for a password reset link."
+                    if getattr(settings, "LMS_EMAIL_PROVIDER", "") == "resend" else
                     "If an account with that email exists, a password reset link has been sent."
                 )
             },
@@ -711,6 +732,7 @@ class UserViewSet(
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        ensure_email_recipients([serializer.validated_data["email"]])
         with transaction.atomic():
             user = serializer.save()
             OrganizationMember.objects.create(
@@ -721,6 +743,10 @@ class UserViewSet(
                 user.email, organization=organization, created_by=request.user
             )
         except Exception:
+            if getattr(settings, "LMS_EMAIL_PROVIDER", "") == "resend":
+                logger.warning("LMS invitation delivery was not accepted")
+                # Pilot ATOMIC_REQUESTS rolls back the user's creation and token.
+                raise EmailDeliveryError() from None
             logger.exception("Invite email delivery failed for %s", user.email)
         user.refresh_from_db()
         return Response(
@@ -1051,6 +1077,7 @@ class ReinviteView(APIView):
 
         # 6. Send the reinvite (revokes old tokens, creates new one, sends email)
         # Increment reinvite count before sending invite
+        ensure_email_recipients([target_user.email])
         target_user.reinvite_count += 1
         target_user.save(update_fields=['reinvite_count'])
 
@@ -1062,6 +1089,9 @@ class ReinviteView(APIView):
                 created_by=request.user,
             )
         except Exception:
+            if getattr(settings, "LMS_EMAIL_PROVIDER", "") == "resend":
+                logger.warning("LMS reinvitation delivery was not accepted")
+                raise EmailDeliveryError() from None
             logger.exception("Reinvite email delivery failed for %s", target_user.email)
         return Response(
             {

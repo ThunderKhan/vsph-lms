@@ -72,10 +72,14 @@ class PilotBoundary:
                 return finish(HttpResponse(status=400))
         # Refuse these before account/token changes (forgot-password normally
         # returns an enumeration-resistant success even on mail failure).
-        if request.path_info in ("/lms/api/auth/forgot-password/", "/lms/api/auth/reset-password/",
+        if request.method == "POST" and request.path_info.endswith(
+            ("/bulk-upload/", "/bulk_upload/", "/bulk-upload-file/")
+        ):
+            return finish(JsonResponse({"detail": "File uploads are unavailable in this pilot."}, status=503))
+        if settings.LMS_EMAIL_DISABLED and (request.path_info in ("/lms/api/auth/forgot-password/", "/lms/api/auth/reset-password/",
                                  "/lms/api/auth/verify-invite/", "/lms/api/auth/accept-invite/") or (
             request.method == "POST" and (request.path_info == "/lms/api/users/" or
-            request.path_info.endswith(("/reinvite/", "/bulk-upload/", "/bulk_upload/", "/bulk-upload-file/")))
-        ):
+            request.path_info.endswith("/reinvite/"))
+        )):
             return finish(JsonResponse({"detail": "Email invitations and password resets are unavailable in this pilot."}, status=503))
         return finish(self.get_response(request))
