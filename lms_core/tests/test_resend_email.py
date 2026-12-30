@@ -139,10 +139,11 @@ def test_resend_reset_link_consumed_and_failures_uniform(resend):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_resend_invite_failure_rollback_and_retry(resend, monkeypatch):
+def test_resend_invite_failure_rollback_and_retry(resend, monkeypatch, settings):
     # The pilot profile requires ATOMIC_REQUESTS; exercise its transaction
     # through the real request stack while all HTTP to provider is mocked.
     monkeypatch.setitem(connection.settings_dict, "ATOMIC_REQUESTS", True)
+    settings.LMS_PILOT_EMAIL_ALLOWED_RECIPIENTS = frozenset([RECIPIENT, "pending@example.test"])
     User = get_user_model()
     admin = User.objects.create_superuser(email="operator@example.test", password="Local-fixture-123456")
     org = Organization.objects.create(name="Synthetic Org", slug="synthetic-org")
@@ -159,15 +160,24 @@ def test_resend_invite_failure_rollback_and_retry(resend, monkeypatch):
     accepted = client.post(reverse("user-list"), data, format="json")
     assert accepted.status_code == 201
     user = User.objects.get(email=RECIPIENT)
-    assert not user.is_active and OrganizationMember.objects.filter(user=user, organization=org).exists()
+    assert user.is_active and user.must_change_password
+    assert OrganizationMember.objects.filter(user=user, organization=org).exists()
     from accounts.models import InviteToken
-    token_id = InviteToken.objects.get(user=user, is_revoked=False).pk
-    old_count = user.reinvite_count
+    pending = User.objects.create_user(
+        email="pending@example.test", is_active=False, status=User.STATUS_PENDING
+    )
+    OrganizationMember.objects.create(organization=org, user=pending, role=role)
+    from django.utils import timezone
+    from datetime import timedelta
+    token_id = InviteToken.objects.create(
+        user=pending, token="existing-invite", expires_at=timezone.now() + timedelta(days=7)
+    ).pk
+    old_count = pending.reinvite_count
     resend.return_value.status_code = 503
-    failed_reinvite = client.post(reverse("reinvite", kwargs={"identifier": str(user.pk)}), format="json")
+    failed_reinvite = client.post(reverse("reinvite", kwargs={"identifier": str(pending.pk)}), format="json")
     assert failed_reinvite.status_code == 503
-    user.refresh_from_db()
-    assert user.reinvite_count == old_count
+    pending.refresh_from_db()
+    assert pending.reinvite_count == old_count
     assert InviteToken.objects.filter(pk=token_id, is_revoked=False).exists()
 
 

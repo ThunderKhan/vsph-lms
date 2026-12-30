@@ -59,6 +59,10 @@ class User(AbstractBaseUser, PermissionsMixin, SoftDeleteMixin):
     # Invite / reinvite tracking
     reinvite_count = models.PositiveIntegerField(default=0, help_text="Number of times a reinvite has been sent.")
     last_invited_at = models.DateTimeField(null=True, blank=True, help_text="Timestamp of the most recent invite/reinvite.")
+    must_change_password = models.BooleanField(
+        default=False,
+        help_text="User must change password on next login.",
+    )
 
     # We use email for authentication instead of a username
     USERNAME_FIELD = "email"

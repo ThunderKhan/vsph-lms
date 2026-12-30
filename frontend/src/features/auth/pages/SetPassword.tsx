@@ -5,9 +5,11 @@ import { useState } from 'react'
 import { useSearchParams, Link, useNavigate } from 'react-router-dom'
 import BackButton from '@/components/ui/BackButton'
 import BrandLogo from '@/components/ui/BrandLogo'
-import { acceptInviteApi } from '@/lib/api/auth'
+import { acceptInviteApi, changePasswordApi } from '@/lib/api/auth'
 import { showToast } from '@/lib/toastApi'
 import { Eye, EyeOff } from 'lucide-react'
+import { getStoredUser } from '@/lib/auth'
+import { ROLE_PATHS } from '@/lib/constants'
 
 export default function SetPassword() {
   const navigate = useNavigate()
@@ -17,8 +19,10 @@ export default function SetPassword() {
 
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
+  const [currentPassword, setCurrentPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirm, setShowConfirm] = useState(false)
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -30,6 +34,10 @@ export default function SetPassword() {
       setError('Please fill both fields.')
       return
     }
+    if (!token && !currentPassword) {
+      setError('Enter your temporary password.')
+      return
+    }
     if (password !== confirm) {
       setError('Passwords do not match.')
       return
@@ -38,18 +46,33 @@ export default function SetPassword() {
       setError('Password must be at least 8 characters.')
       return
     }
-    if (!token) {
-      setError('This invite link is invalid or has expired.')
-      return
-    }
 
     setLoading(true)
     try {
-      await acceptInviteApi({ token, password })
+      if (token) {
+        // Invite flow: user clicked an invite link with a token
+        await acceptInviteApi({ token, password })
+      } else {
+        // Temp password flow: user logged in with temp password, now changing it
+        await changePasswordApi({
+          current_password: currentPassword,
+          new_password: password,
+          confirm_password: confirm,
+        })
+      }
       setSuccess(true)
       showToast('Password set successfully. You can now sign in.', 'success')
-      // small delay so user can see success, then go to login
-      setTimeout(() => navigate('/login', { replace: true }), 800)
+      // small delay so user can see success, then redirect
+      setTimeout(() => {
+        if (token) {
+          // Invite flow: navigate to login to sign in with new password
+          navigate('/login', { replace: true })
+        } else {
+          const role = getStoredUser()?.role
+          const basePath = (role && ROLE_PATHS[role]) || '/student'
+          navigate(`${basePath}/home`, { replace: true })
+        }
+      }, 800)
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Failed to set password. Please try again or request a new invite.'
@@ -57,24 +80,6 @@ export default function SetPassword() {
     } finally {
       setLoading(false)
     }
-  }
-
-  // No token in URL â€“ show invalid/expired link message
-  if (!token) {
-    return (
-      <div className="min-h-full flex items-center justify-center bg-slate-50 px-4">
-        <div className="w-full max-w-md bg-white rounded-2xl shadow-xl p-8 border border-slate-200 text-center">
-          <div className="flex justify-center mb-4">
-            <BrandLogo />
-          </div>
-          <h1 className="text-xl font-bold text-slate-800 mb-2">Invalid or expired link</h1>
-          <p className="text-slate-600 text-sm mb-6">
-            This set-password link is missing a token or has expired. Please request a new invite or link from your administrator.
-          </p>
-          <BackButton label="Back to sign in" to="/login" />
-        </div>
-      </div>
-    )
   }
 
   // Success state after setting password
@@ -108,9 +113,41 @@ export default function SetPassword() {
         </div>
         <h1 className="text-2xl font-bold text-slate-800 text-center mb-2">Set your password</h1>
         <p className="text-slate-600 text-sm text-center mb-6">
-          You were invited to join. Create a password to complete your account setup.
+          {token
+            ? 'You were invited to join. Create a password to complete your account setup.'
+            : 'Enter your temporary password and choose a new password.'}
         </p>
         <form onSubmit={handleSubmit} className="space-y-4">
+          {!token && (
+            <div>
+              <label
+                htmlFor="currentPassword"
+                className="block text-sm font-medium text-slate-700 mb-1"
+              >
+                Current Password
+              </label>
+              <div className="relative">
+                <input
+                  id="currentPassword"
+                  type={showCurrentPassword ? 'text' : 'password'}
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  placeholder="••••••••"
+                  autoComplete="current-password"
+                  className="w-full px-4 py-2.5 pr-10 rounded-lg border border-slate-300 focus:ring-2 focus:ring-brand-teal focus:border-brand-teal outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowCurrentPassword((p) => !p)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 transition-colors"
+                  aria-label={showCurrentPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showCurrentPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+              <p className="text-xs text-slate-500 mt-1">Your temporary password</p>
+            </div>
+          )}
           <div>
             <label
               htmlFor="password"

@@ -15,6 +15,7 @@ export interface LoginPayload {
 export interface LoginResponse {
   access: string
   refresh: string
+  must_change_password?: boolean
   user: {
     id: string
     uuid?: string

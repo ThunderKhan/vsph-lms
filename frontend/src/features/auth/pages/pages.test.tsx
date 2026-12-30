@@ -43,6 +43,7 @@ vi.mock('@/lib/toastApi', () => ({
 vi.mock('@/lib/api/auth', () => ({
   loginApi: vi.fn(),
   acceptInviteApi: vi.fn(),
+  changePasswordApi: vi.fn(),
   resetPasswordApi: vi.fn(),
   refreshTokenApi: vi.fn(),
   logoutApi: vi.fn(),
@@ -144,16 +145,17 @@ describe('ResetPassword', () => {
 })
 
 describe('SetPassword', () => {
-  it('shows invalid link message when no token in URL', async () => {
+  it('shows the temporary password form when no token in URL', async () => {
     const { default: SetPassword } = await import('./SetPassword')
-    const { container } = render(
+    render(
       <MemoryRouter initialEntries={['/set-password']}>
         <Routes>
           <Route path="/set-password" element={<SetPassword />} />
         </Routes>
       </MemoryRouter>
     )
-    expect(container.textContent.toLowerCase()).toContain('invalid')
+    expect(screen.getByLabelText(/Current Password/i)).toBeTruthy()
+    expect(screen.getByRole('button', { name: /set password/i })).toBeTruthy()
   })
 
   it('renders form when token is present', async () => {
