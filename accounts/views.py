@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from datetime import timedelta
 from urllib.parse import urlencode
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import update_last_login
 from django.db import transaction
@@ -31,6 +32,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from rbac.models import Role, UserRole
 from rbac.permissions import IsSuperAdmin, IsSelf
 from lms_core.email_utils import (
+    EmailDeliveryError,
     build_frontend_url,
     render_branded_email,
     send_html_email_via_ses,
@@ -125,6 +127,8 @@ def _send_invite_link(user_email: str, organization=None, created_by=None):
     Create a DB-backed invite token, revoke any previous tokens for the same
     user, and send the invitation email.
     """
+    if getattr(settings, 'LMS_EMAIL_DISABLED', False):
+        raise EmailDeliveryError('Email invitations are disabled in this pilot.')
     with transaction.atomic():
         user = User.objects.select_for_update().get(email=user_email)
         # A concurrent invitation acceptance may have activated this account
