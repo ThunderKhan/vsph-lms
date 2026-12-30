@@ -8,14 +8,14 @@ import BrandLogo from '@/components/ui/BrandLogo'
 import { acceptInviteApi, changePasswordApi } from '@/lib/api/auth'
 import { showToast } from '@/lib/toastApi'
 import { Eye, EyeOff } from 'lucide-react'
-import { getStoredUser } from '@/lib/auth'
-import { ROLE_PATHS } from '@/lib/constants'
+import { clearStoredUser, getStoredUser } from '@/lib/auth'
 
 export default function SetPassword() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
 
   const token = searchParams.get('token')
+  const temporaryFlow = !token && getStoredUser()?.must_change_password === true
 
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -60,19 +60,13 @@ export default function SetPassword() {
           confirm_password: confirm,
         })
       }
+      if (!token) {
+        // The temporary-password JWT is intentionally unusable after change.
+        clearStoredUser()
+      }
       setSuccess(true)
       showToast('Password set successfully. You can now sign in.', 'success')
-      // small delay so user can see success, then redirect
-      setTimeout(() => {
-        if (token) {
-          // Invite flow: navigate to login to sign in with new password
-          navigate('/login', { replace: true })
-        } else {
-          const role = getStoredUser()?.role
-          const basePath = (role && ROLE_PATHS[role]) || '/student'
-          navigate(`${basePath}/home`, { replace: true })
-        }
-      }, 800)
+      setTimeout(() => navigate('/login', { replace: true }), 800)
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Failed to set password. Please try again or request a new invite.'
@@ -100,6 +94,21 @@ export default function SetPassword() {
           >
             Sign in
           </Link>
+        </div>
+      </div>
+    )
+  }
+
+  if (!token && !temporaryFlow) {
+    return (
+      <div className="min-h-full flex items-center justify-center bg-slate-50 px-4">
+        <div className="w-full max-w-md bg-white rounded-2xl shadow-xl p-8 border border-slate-200 text-center">
+          <div className="flex justify-center mb-4"><BrandLogo /></div>
+          <h1 className="text-xl font-bold text-slate-800 mb-2">Invalid or expired link</h1>
+          <p className="text-slate-600 text-sm mb-6">
+            Sign in with your temporary password or open the invitation link from your email.
+          </p>
+          <BackButton label="Back to sign in" to="/login" />
         </div>
       </div>
     )

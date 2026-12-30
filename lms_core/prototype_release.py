@@ -33,6 +33,18 @@ def verify_existing_schema(cur, executor):
     # (Django's get_table_description issues SELECT * LIMIT 1).
     if set(executor.loader.applied_migrations) != set(executor.loader.graph.nodes):
         raise PilotReleaseError("Existing pilot migration history differs from this release")
+    # The externally applied, now reconstructed accounts.0010 schema was
+    # independently verified as a boolean, NOT NULL, without a DB default.
+    # Require that exact observed shape before admitting an existing pilot.
+    cur.execute("""
+        SELECT a.atttypid = 'boolean'::regtype, a.attnotnull, NOT a.atthasdef
+        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        JOIN pg_attribute a ON a.attrelid = c.oid
+        WHERE n.nspname = 'public' AND c.relname = 'accounts_user'
+        AND a.attname = 'must_change_password' AND NOT a.attisdropped
+    """)
+    if cur.fetchone() != (True, True, True):
+        raise PilotReleaseError("Existing pilot has incompatible password-change column")
     cur.execute("""
         SELECT c.relname, a.attname, a.attnotnull
         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace

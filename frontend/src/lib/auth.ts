@@ -63,6 +63,7 @@ export interface User {
   name?: string
   role: UserRole
   roles?: UserRole[]
+  must_change_password?: boolean
 }
 
 export interface StoredOrganization {

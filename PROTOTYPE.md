@@ -74,6 +74,28 @@ tables are created or changed, and no accounts/passwords are changed.
 A failure remains closed. Keep the adoption flag on later cold starts;
 pending migrations always require separately reviewed upgrades.
 
+## Password-change schema reconciliation
+
+The official migration in upstream PR #25 recorded
+`accounts.0010_user_must_change_password`, with a PostgreSQL
+`boolean NOT NULL` column and no persistent database default. This is the
+original migration source, not a replacement or duplicate. The Django model
+default is false; existing flag values are not changed. A new empty database
+applies the migration normally; an already initialized matching 138-migration
+pilot is read-only adopted. The adoption guard requires the exact migration
+history and observed column shape. Administratively created users keep the
+official temporary-password welcome workflow; the credential email uses
+the verified mail provider and canonical LMS login path, never console logs.
+
+
+A flagged account can authenticate only to change its password or log out;
+a valid signed, one-time reset/invitation may also set the password and clear
+the flag. Login returns no tenant/role data while the flag is active, and a
+restricted token cannot later become a normal data-access token. Pilot
+password binding requires prior sessions to sign in again and invalidates
+tokens based on an old password. No existing account is marked or changed
+by deployment.
+
 ## Optional Resend mail (off by default)
 
 The free origin cannot reach standard SMTP ports. Use Resend's HTTPS API

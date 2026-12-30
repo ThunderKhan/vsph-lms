@@ -418,18 +418,15 @@ def render_branded_assignment_email(
     )
 
 def send_welcome_email(to_email: str, temp_password: str, org_name: str = "LMS"):
-    """
-    Send welcome email with temporary password via Resend.
-    Falls back to console output if RESEND_API_KEY is not configured.
-    """
-    from django.conf import settings
-    from lms_core.settings import get_secret
-
-    resend_api_key = (
-        getattr(settings, "RESEND_API_KEY", "")
-        or get_secret("RESEND_API_KEY", default="")
-    )
-    frontend_base = getattr(settings, "FRONTEND_URL", "http://localhost:5173").rstrip("/")
+    """Send the established temporary-password welcome email securely."""
+    if getattr(settings, "LMS_EMAIL_DISABLED", False):
+        raise EmailDeliveryError()
+    if (getattr(settings, "LMS_EMAIL_PROVIDER", "") != "resend"
+            and settings.EMAIL_BACKEND.endswith(("console.EmailBackend", "dummy.EmailBackend"))):
+        # Never expose a temporary account password in a console or dev log.
+        raise EmailDeliveryError()
+    ensure_email_recipients([to_email])
+    login_url = build_frontend_url("/lms/login")
 
     # Plain-text fallback body
     text_body = (
@@ -437,7 +434,7 @@ def send_welcome_email(to_email: str, temp_password: str, org_name: str = "LMS")
         f"Email: {to_email}\n"
         f"Temporary Password: {temp_password}\n\n"
         f"Please log in and change your password immediately.\n"
-        f"Login here: {frontend_base}/login\n"
+        f"Login here: {login_url}\n"
     )
 
     # HTML body
@@ -485,12 +482,12 @@ def send_welcome_email(to_email: str, temp_password: str, org_name: str = "LMS")
             </div>
 
             <div style="text-align:center;margin-bottom:40px;">
-              <a href="{escape(frontend_base + '/login', quote=True)}" class="cta-button">Login Now</a>
+              <a href="{escape(login_url, quote=True)}" class="cta-button">Login Now</a>
             </div>
 
             <div class="footer">
               <div class="footer-text">{escape("This is an automated no-reply email. Please do not reply to this message.")}</div>
-              <div style="word-break:break-all;"><a href="{escape(frontend_base + '/login', quote=True)}" class="footer-link">{escape(frontend_base + '/login')}</a></div>
+              <div style="word-break:break-all;"><a href="{escape(login_url, quote=True)}" class="footer-link">{escape(login_url)}</a></div>
             </div>
 
             <div class="notice-box">
@@ -504,47 +501,9 @@ def send_welcome_email(to_email: str, temp_password: str, org_name: str = "LMS")
     </html>
     """
 
-    if not resend_api_key:
-        # Dev fallback: print to console
-        print("\n" + "="*60)
-        print("WELCOME EMAIL (DEV MODE - RESEND_API_KEY not set)")
-        print(f"To: {to_email}")
-        print(f"Email: {to_email}")
-        print(f"Temporary Password: {temp_password}")
-        print(f"Login URL: {frontend_base}/login")
-        print("="*60 + "\n")
-        return {"messageId": "dev-mode-print"}
-
-    if getattr(settings, "LMS_EMAIL_PROVIDER", "") == "resend":
-        return send_html_email_via_ses(
-            subject=f"Welcome to {org_name} - Your Login Credentials",
-            text_body=text_body,
-            html_body=html_body,
-            recipient_list=[to_email],
-        )
-
-    try:
-        response = requests.post(
-            "https://api.resend.com/emails",
-            headers={
-                "Authorization": f"Bearer {resend_api_key}",
-                "Content-Type": "application/json",
-            },
-            json={
-                "from": f"LMS <no-reply@{get_secret('DOMAIN', default='localhost').strip()}>",
-                "to": [to_email],
-                "subject": f"Welcome to {org_name} - Your Login Credentials",
-                "html": html_body,
-                "text": text_body,
-            },
-            timeout=(3, 5),
-            allow_redirects=False,
-        )
-        if not 200 <= response.status_code < 300:
-            raise EmailDeliveryError()
-        return {"MessageId": str(uuid.UUID(response.json()["id"]))}
-    except EmailDeliveryError:
-        raise
-    except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError):
-        logger.exception("Welcome email delivery failed")
-        raise EmailDeliveryError() from None
+    return send_html_email_via_ses(
+        subject=f"Welcome to {org_name} - Your Login Credentials",
+        text_body=text_body,
+        html_body=html_body,
+        recipient_list=[to_email],
+    )

@@ -145,7 +145,7 @@ describe('ResetPassword', () => {
 })
 
 describe('SetPassword', () => {
-  it('shows the temporary password form when no token in URL', async () => {
+  it('shows the invalid-link message without a token or flagged session', async () => {
     const { default: SetPassword } = await import('./SetPassword')
     render(
       <MemoryRouter initialEntries={['/set-password']}>
@@ -154,8 +154,8 @@ describe('SetPassword', () => {
         </Routes>
       </MemoryRouter>
     )
-    expect(screen.getByLabelText(/Current Password/i)).toBeTruthy()
-    expect(screen.getByRole('button', { name: /set password/i })).toBeTruthy()
+    expect(screen.getByText(/Invalid or expired link/i)).toBeTruthy()
+    expect(screen.queryByLabelText(/Current Password/i)).toBeNull()
   })
 
   it('renders form when token is present', async () => {

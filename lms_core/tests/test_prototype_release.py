@@ -82,6 +82,12 @@ with connection.cursor() as cur:
     cur.execute('SELECT pg_advisory_unlock(%s)', [LOCK_KEY])
 check_database(report)
 assert any('initialized' in m for m in messages)
+with connection.cursor() as cur:
+    cur.execute("SELECT COUNT(*) FROM django_migrations")
+    assert cur.fetchone()[0] == 138
+    cur.execute("SELECT data_type, is_nullable, column_default FROM information_schema.columns "
+                "WHERE table_schema='public' AND table_name='accounts_user' AND column_name='must_change_password'")
+    assert cur.fetchone() == ('boolean', 'NO', None)
 del os.environ['LMS_PILOT_BOOTSTRAP']
 check_database(report)
 assert 'pending=0' in messages[-1]
@@ -97,6 +103,13 @@ denied('mutually exclusive')
 del os.environ['LMS_PILOT_BOOTSTRAP']
 check_database(report)
 assert 'schema verified:' in messages[-1] and 'no changes' in messages[-1]
+# Simulate a drifted column on the disposable, externally initialized schema.
+with connection.cursor() as cur:
+    cur.execute("ALTER TABLE accounts_user ALTER COLUMN must_change_password SET DEFAULT FALSE")
+denied('password-change column')
+with connection.cursor() as cur:
+    cur.execute("ALTER TABLE accounts_user ALTER COLUMN must_change_password DROP DEFAULT")
+check_database(report)
 with connection.cursor() as cur:
     cur.execute("SELECT to_regclass('public.vsph_lms_synthetic_pilot_v1')")
     assert cur.fetchone()[0] is None
@@ -121,5 +134,37 @@ client = Client(HTTP_HOST='vsph-lms-api.onrender.com', HTTP_X_LMS_EDGE_TOKEN=set
                 HTTP_X_LMS_CLIENT_IP='127.0.0.1')
 assert client.get('/lms/api/users/').status_code == 401
 assert client.post('/lms/api/quizzes/1/submit/', data={}, content_type='application/json').status_code == 401
+# The external schema may already contain a flagged user. Read-only adoption
+# must preserve their flag and must not magically enable old-password JWTs.
+from django.test import override_settings
+User = get_user_model()
+actor = User.objects.create_superuser(email='operator@fixture.test', password='Temporary-fixture-pass-123')
+with override_settings(CACHES={'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+                                          'LOCATION': 'pilot-password-gate'}}):
+    def login(password):
+        return client.post('/lms/api/auth/login/', {'email': actor.email, 'password': password},
+                           content_type='application/json')
+    def protected(token):
+        return client.get('/lms/api/users/', HTTP_AUTHORIZATION='Bearer '+token)
+    before = login('Temporary-fixture-pass-123')
+    assert before.status_code == 200
+    original_token = before.json()['access']
+    assert protected(original_token).status_code == 200
+    actor.must_change_password = True
+    actor.save(update_fields=['must_change_password'])
+    check_database(report)
+    actor.refresh_from_db()
+    assert actor.must_change_password
+    assert protected(original_token).status_code == 403
+    restricted = login('Temporary-fixture-pass-123').json()['access']
+    assert protected(restricted).status_code == 403
+    changed = client.post('/lms/api/auth/change-password/',
+        {'current_password': 'Temporary-fixture-pass-123', 'new_password': 'Fresh-fixture-pass-456',
+         'confirm_password': 'Fresh-fixture-pass-456'}, content_type='application/json',
+         HTTP_AUTHORIZATION='Bearer '+restricted)
+    assert changed.status_code == 200
+    assert protected(original_token).status_code == 401
+    assert protected(restricted).status_code == 401
+    assert protected(login('Fresh-fixture-pass-456').json()['access']).status_code == 200
 connection.close()
 """

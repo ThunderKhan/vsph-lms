@@ -13,7 +13,7 @@ from django.db import connection
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from lms_core.email_utils import EmailDeliveryError, render_resend_password_reset_email, send_html_email_via_ses
+from lms_core.email_utils import EmailDeliveryError, render_resend_password_reset_email, send_html_email_via_ses, send_welcome_email
 from lms_core.tests.test_prototype import run
 from organizations.models import Organization, OrganizationMember
 from rbac.models import Role
@@ -193,3 +193,31 @@ def test_crm_branded_reset_template_escapes_values_and_restricts_url():
                   "https://external.example/lms/reset-password?token=bad", "https://app.vsph.in/other?token=bad"):
         with pytest.raises(ValueError):
             render_resend_password_reset_email(recipient_email=RECIPIENT, organization_name="LMS", reset_link=wrong)
+
+
+def test_welcome_uses_guarded_resend_and_canonical_lms_login(resend):
+    secret = "Only-Synthetic-Temporary-Secret"
+    send_welcome_email(RECIPIENT, secret, "Synthetic Org")
+    payload = resend.call_args.kwargs["json"]
+    assert payload["to"] == [RECIPIENT]
+    assert payload["from"] == "noreply@vsph.in"
+    assert "https://app.vsph.in/lms/login" in payload["text"]
+    assert 'href="https://app.vsph.in/lms/login"' in payload["html"]
+    assert secret in payload["text"]  # only the approved mail body carries this temporary password
+    with pytest.raises(EmailDeliveryError):
+        send_welcome_email("not-approved@lms.test", secret, "Synthetic Org")
+    assert resend.call_count == 1
+
+
+def test_welcome_never_prints_credentials_without_real_transport(settings, capsys):
+    synthetic = "Never-Print-This-Temporary-Password"
+    settings.LMS_EMAIL_DISABLED = True
+    with pytest.raises(EmailDeliveryError):
+        send_welcome_email(RECIPIENT, synthetic)
+    settings.LMS_EMAIL_DISABLED = False
+    settings.LMS_EMAIL_PROVIDER = ""
+    settings.EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+    with pytest.raises(EmailDeliveryError):
+        send_welcome_email(RECIPIENT, synthetic)
+    capture = capsys.readouterr()
+    assert synthetic not in capture.out + capture.err
