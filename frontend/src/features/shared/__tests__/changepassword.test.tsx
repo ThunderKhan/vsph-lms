@@ -60,6 +60,14 @@ function fillAndSubmit(container: HTMLElement, current: string, next: string, co
 }
 
 describe('ChangePassword', () => {
+  it('requires a fresh login after successfully changing a temporary password', async () => {
+    const { container } = render(<MemoryRouter><ChangePassword required /></MemoryRouter>)
+    fillAndSubmit(container, 'oldpass123', 'newpass123', 'newpass123')
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/login', { replace: true }))
+    expect(changePasswordApi).toHaveBeenCalled()
+    expect(vi.mocked(showToast)).toHaveBeenCalledWith('Password changed. Sign in with your new password.', 'success')
+  })
+
   it('shows Change Password heading', () => {
     const { container } = renderPage()
     expect(container.textContent).toContain('Change Password')

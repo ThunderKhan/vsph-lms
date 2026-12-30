@@ -45,6 +45,7 @@ class User(AbstractBaseUser, PermissionsMixin, SoftDeleteMixin):
         default=STATUS_ACTIVE,
         help_text="Current lifecycle status for the user account.",
     )
+    must_change_password = models.BooleanField(default=False)
     profile_picture = models.ImageField(upload_to=organization_directory_path, blank=True, null=True, max_length=500)
     is_staff = models.BooleanField(
         default=False,

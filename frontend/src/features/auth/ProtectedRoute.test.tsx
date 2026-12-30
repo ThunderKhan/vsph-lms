@@ -31,6 +31,7 @@ function renderRoute(user: ReturnType<typeof auth.getStoredUser>, allowedRoles: 
     <MemoryRouter initialEntries={['/protected']}>
       <Routes>
         <Route path="/login" element={<div>Login Page</div>} />
+        <Route path="/change-password-required" element={<div>Required Password Change</div>} />
         <Route path="/super-admin/home" element={<div>Super Admin Home</div>} />
         <Route path="/institute-admin/home" element={<div>Institute Admin Home</div>} />
         <Route path="/instructor/home" element={<div>Instructor Home</div>} />
@@ -49,6 +50,15 @@ function renderRoute(user: ReturnType<typeof auth.getStoredUser>, allowedRoles: 
 }
 
 describe('ProtectedRoute', () => {
+  it('redirects a flagged account even when its role would normally grant access', () => {
+    const user = { email: 'operator@lms.test', role: 'superadmin' as const,
+      roles: ['superadmin' as const], must_change_password: true }
+    mockGetStoredUser.mockReturnValue(user)
+    renderRoute(user, ['superadmin'])
+    expect(screen.getByText('Required Password Change')).toBeTruthy()
+    expect(screen.queryByText('Protected Content')).toBeNull()
+  })
+
   it('redirects to /login when no user stored', () => {
     mockGetStoredUser.mockReturnValue(null)
     renderRoute(null, ['student'])

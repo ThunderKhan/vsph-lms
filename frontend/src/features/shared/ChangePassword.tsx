@@ -4,7 +4,8 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import PageCard from '@/components/ui/PageCard'
-import { changePasswordApi } from '@/lib/api/auth'
+import { changePasswordApi, logoutApi } from '@/lib/api/auth'
+import { clearStoredUser, getStoredRefreshToken } from '@/lib/auth'
 import { showToast } from '@/lib/toastApi'
 import { Loader2, ArrowLeft, Eye, EyeOff } from 'lucide-react'
 
@@ -49,7 +50,7 @@ function PasswordField({ id, label, value, onChange, autoComplete }: Readonly<Pa
   )
 }
 
-export default function ChangePassword() {
+export default function ChangePassword({ required = false }: Readonly<{ required?: boolean }> = {}) {
   const navigate = useNavigate()
 
   const [currentPassword, setCurrentPassword] = useState('')
@@ -82,6 +83,12 @@ export default function ChangePassword() {
         new_password: newPassword,
         confirm_password: confirmPassword,
       })
+      if (required) {
+        clearStoredUser()
+        showToast('Password changed. Sign in with your new password.', 'success')
+        navigate('/login', { replace: true })
+        return
+      }
       showToast('Password changed successfully.', 'success')
       setCurrentPassword('')
       setNewPassword('')
@@ -97,6 +104,7 @@ export default function ChangePassword() {
     <PageCard title="Change Password">
       <div className="max-w-md space-y-6">
         <p className="text-sm text-slate-600">
+          {required ? 'Change your temporary password before accessing LMS. ' : ''}
           Enter your current password and choose a new one. Your new password must be at least{' '}
           {MIN_PASSWORD_LENGTH} characters long.
         </p>
@@ -127,11 +135,20 @@ export default function ChangePassword() {
           <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={() => navigate(-1)}
+              onClick={() => {
+                if (!required) {
+                  navigate(-1)
+                  return
+                }
+                const refresh = getStoredRefreshToken()
+                if (refresh) void logoutApi(refresh).catch(() => {})
+                clearStoredUser()
+                navigate('/login', { replace: true })
+              }}
               className="flex items-center gap-1.5 px-4 py-2.5 rounded-lg border border-slate-200 bg-white text-slate-600 text-sm font-medium hover:bg-slate-50 transition"
             >
               <ArrowLeft className="h-4 w-4" />
-              Back
+              {required ? 'Sign out' : 'Back'}
             </button>
             <button
               type="submit"

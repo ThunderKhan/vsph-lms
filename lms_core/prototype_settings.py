@@ -51,6 +51,9 @@ SECURE_SSL_REDIRECT = True
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 USE_X_FORWARDED_HOST = False
 REST_FRAMEWORK = {**base.REST_FRAMEWORK, "NUM_PROXIES": 1}
+# A temporary-password token must not become a normal token after rotation.
+# This intentionally invalidates pilot JWTs minted before password binding.
+SIMPLE_JWT = {**base.SIMPLE_JWT, "CHECK_REVOKE_TOKEN": True}
 MIDDLEWARE = ["lms_core.prototype.PilotBoundary", *base.MIDDLEWARE]
 DJANGO_REDIS_IGNORE_EXCEPTIONS = False
 CACHES = {"default": {**base.CACHES["default"], "OPTIONS": {

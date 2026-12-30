@@ -22,6 +22,10 @@ export default function ProtectedRoute({
     return <Navigate to="/login" state={{ from: location }} replace />
   }
 
+  if (user.must_change_password) {
+    return <Navigate to="/change-password-required" replace />
+  }
+
   const hasAccess = allowedRoles.some(
     (r) => user.roles?.includes(r) ?? user.role === r
   )

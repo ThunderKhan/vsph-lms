@@ -9,6 +9,8 @@ from urllib.parse import urlencode
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import update_last_login
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
@@ -39,6 +41,7 @@ from lms_core.email_utils import (
     render_resend_password_reset_email,
     send_html_email_via_ses,
 )
+from accounts.authentication import PASSWORD_CHANGE_ONLY_CLAIM
 from accounts.credential_links import (
     CredentialLinkError,
     INVITE_EXPIRY_SECONDS,
@@ -349,6 +352,18 @@ class LoginView(APIView):
                 status=status.HTTP_403_FORBIDDEN
             )
 
+        if user.must_change_password:
+            refresh = RefreshToken.for_user(user)
+            refresh[PASSWORD_CHANGE_ONLY_CLAIM] = True
+            update_last_login(None, user)
+            # No tenant data or roles are returned until the password changes.
+            return Response({
+                "refresh": str(refresh),
+                "access": str(refresh.access_token),
+                "user": {"id": str(user.pk), "email": user.email, "must_change_password": True},
+                "organizations": [],
+            }, status=status.HTTP_200_OK)
+
         orgs_data = [_build_org_data(member) for member in active_memberships]
 
         refresh = RefreshToken.for_user(user)
@@ -447,8 +462,14 @@ def _complete_credential_link(request, token: str, password: str, *, reset_endpo
                     status=status.HTTP_403_FORBIDDEN,
                 )
 
+            if user.must_change_password:
+                try:
+                    validate_password(password, user)
+                except DjangoValidationError as exc:
+                    raise drf_serializers.ValidationError({"password": exc.messages}) from None
             user.set_password(password)
-            update_fields = ["password"]
+            user.must_change_password = False
+            update_fields = ["password", "must_change_password"]
             if link.invite is not None:
                 user.is_active = True
                 user.status = User.STATUS_ACTIVE
@@ -560,12 +581,24 @@ class ChangePasswordView(APIView):
         },
     )
     def post(self, request):
-        serializer = ChangePasswordSerializer(data=request.data, context={"request": request})
-        serializer.is_valid(raise_exception=True)
-
-        new_password = serializer.validated_data["new_password"]
-        request.user.set_password(new_password)
-        request.user.save(update_fields=["password"])
+        with transaction.atomic():
+            # Validate against the current password under a row lock, not a
+            # stale request user from a concurrent password change.
+            user = User.objects.select_for_update().get(pk=request.user.pk)
+            if not user.is_active:
+                return Response({"detail": MSG_ACCOUNT_INACTIVE}, status=status.HTTP_403_FORBIDDEN)
+            request.user = user
+            serializer = ChangePasswordSerializer(data=request.data, context={"request": request})
+            serializer.is_valid(raise_exception=True)
+            new_password = serializer.validated_data["new_password"]
+            if user.must_change_password:
+                try:
+                    validate_password(new_password, user)
+                except DjangoValidationError as exc:
+                    raise drf_serializers.ValidationError({"new_password": exc.messages}) from None
+            user.set_password(new_password)
+            user.must_change_password = False
+            user.save(update_fields=["password", "must_change_password"])
 
         return Response(
             {"detail": "Password changed successfully."},

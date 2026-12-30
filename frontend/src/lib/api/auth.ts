@@ -27,6 +27,7 @@ export interface LoginResponse {
     profile_picture: string | null
     is_active: boolean
     is_superuser: boolean
+    must_change_password?: boolean
     date_joined: string
     roles: string[]
     organizations?: LoginOrganization[]

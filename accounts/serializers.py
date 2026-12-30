@@ -32,13 +32,14 @@ class UserSerializer(serializers.ModelSerializer):
             "is_active",
             "status",
             "is_superuser",
+            "must_change_password",
             "date_joined",
             "roles",
             "organizations",
             "reinvite_count",
             "last_invited_at",
         ]
-        read_only_fields = ["id", "date_joined", "is_superuser", "roles", "organizations", "reinvite_count", "last_invited_at"]
+        read_only_fields = ["id", "date_joined", "is_superuser", "must_change_password", "roles", "organizations", "reinvite_count", "last_invited_at"]
 
     @extend_schema_field(serializers.ChoiceField(choices=User.STATUS_CHOICES))
     def get_status(self, obj):
