@@ -36,7 +36,7 @@ media are inaccessible. The public process-only probe is `GET /lms/healthz`
 (204); verify protected API and Redis separately. No Django admin static files
 are needed for this SPA-only deployment; no Gunicorn static fallback.
 
-## New, empty database only
+## New, empty database bootstrap
 
 1. Confirm independent database identity, a backup/restore plan, and the
    intended scope with the owner. Run the pinned image with bootstrap flags
@@ -49,7 +49,7 @@ are needed for this SPA-only deployment; no Gunicorn static fallback.
    seeded. A separate transaction takes a PostgreSQL advisory lock across
    migration and validates host, database, public schema and absence of
    existing application relations. A nonempty unmarked database or an
-   interrupted migration is refused, not adopted or reset.
+   interrupted migration is refused by default, never reset.
 3. Remove both bootstrap variables after success. On later cold starts the
    hook checks the installation marker and that no migrations are pending.
    Future schema changes require a separately reviewed upgrade. Disabling
@@ -58,6 +58,21 @@ are needed for this SPA-only deployment; no Gunicorn static fallback.
    **through the edge**, 404 directly) and log in with an authorized synthetic
    account. A fresh DB has **no initial login**. Provision only via a separately
    authorized operator step, never by publishing reusable credentials.
+
+## Adopt a dedicated, already initialized pilot
+
+A new deployment can be given an LMS database whose schema was already
+initialized by its authorized owner. Do not adopt CRM or real-student
+databases. Confirm ownership, purpose, backups, and the exact host/database
+pins first. If preflight shows zero pending migrations, the operator can
+explicitly set `LMS_PILOT_ADOPT_EXISTING=1` **instead of** the bootstrap
+variables. The release requires consistent, exact migration history and
+catalog verification of the current LMS managed tables, required columns,
+primary keys and per-field uniqueness. These are structural checks, not a
+complete audit of all SQL semantics. No application rows are selected, no
+tables are created or changed, and no accounts/passwords are changed.
+A failure remains closed. Keep the adoption flag on later cold starts;
+pending migrations always require separately reviewed upgrades.
 
 ## Limitations
 
