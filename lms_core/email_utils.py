@@ -195,6 +195,8 @@ def send_html_email_via_ses(
     organization=None,
     reply_to: list[str] | None = None,
 ) -> dict:
+    if getattr(settings, 'LMS_EMAIL_DISABLED', False):
+        raise EmailDeliveryError('Email delivery is disabled in this pilot.')
     source = resolve_from_email(organization)
     reply_to_addresses = reply_to
 
