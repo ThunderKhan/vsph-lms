@@ -9,12 +9,14 @@ import { Loader2 } from 'lucide-react'
 // Its lazy bundle never mounts live-data providers, layouts or session code.
 const Preview = lazy(() => import('@/features/preview/PublicPreview'))
 const AuthenticatedApp = lazy(() => import('@/AuthenticatedApp'))
+const PortalLogin = lazy(() => import('@/features/auth/pages/PortalLogin'))
 
 function App() {
   return <BrowserRouter basename="/lms">
     <Suspense fallback={<div className="min-h-screen grid place-items-center" role="status" aria-label="Loading"><Loader2 className="size-8 animate-spin text-brand-teal" /></div>}>
       <Routes>
         <Route path="/preview" element={<Preview />} />
+        <Route path="/portal-login" element={<PortalLogin />} />
         <Route path="*" element={<AuthenticatedApp />} />
       </Routes>
     </Suspense>

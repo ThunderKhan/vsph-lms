@@ -656,6 +656,13 @@ class LogoutView(viewsets.ViewSet):
             requester_id = getattr(request.user, api_settings.USER_ID_FIELD)
             if str(token.get(api_settings.USER_ID_CLAIM)) != str(requester_id):
                 return invalid_response
+            from accounts.portal_sso import SESSION_CLAIM
+            portal_session_id = request.auth.get(SESSION_CLAIM) if request.auth is not None else None
+            if token.get(SESSION_CLAIM) != portal_session_id:
+                return invalid_response
+            if portal_session_id:
+                from accounts.models import PortalSSOSession
+                PortalSSOSession.objects.filter(pk=portal_session_id, user_id=requester_id).update(revoked=True, entitlement_ciphertext="")
             token.blacklist()
         except TokenError:
             return invalid_response
