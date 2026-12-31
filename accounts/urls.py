@@ -5,6 +5,7 @@ from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 
 from .jwt import AccountTokenRefreshView
+from . import portal_sso
 from .views import (
     LoginView,
     LogoutView,
@@ -23,6 +24,9 @@ router.register(r"users", UserViewSet, basename="user")
 urlpatterns = [
     # Auth endpoints
     path("auth/login/", LoginView.as_view(), name="login"),
+    path("auth/portal/start/", portal_sso.start, name="portal_sso_start"),
+    path("auth/portal/callback/", portal_sso.callback, name="portal_sso_callback"),
+    path("auth/portal/complete/", portal_sso.complete, name="portal_sso_complete"),
     path("auth/change-password/", ChangePasswordView.as_view(), name="change_password"),
     path("auth/accept-invite/", AcceptInviteView.as_view(), name="accept_invite"),
     path("auth/verify-invite/", VerifyInviteTokenView.as_view(), name="verify_invite"),

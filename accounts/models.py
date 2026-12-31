@@ -156,3 +156,28 @@ class InviteToken(models.Model):
     def __str__(self):
         status = 'revoked' if self.is_revoked else 'active'
         return f"InviteToken #{self.attempt_number} for {self.user.email} [{status}]"
+
+
+class PortalSSOAttempt(models.Model):
+    """Short-lived, single-use portal browser transaction, bound to its cookie."""
+    cookie_digest = models.CharField(max_length=64, unique=True)
+    state_digest = models.CharField(max_length=64)
+    verifier_ciphertext = models.CharField(max_length=512)
+    portal_organization = models.CharField(max_length=16)
+    expires_at = models.DateTimeField(db_index=True)
+
+
+class PortalSSOSession(models.Model):
+    """Server-only portal entitlement; browser JWTs carry only this local ID."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    organization = models.ForeignKey("organizations.Organization", on_delete=models.CASCADE)
+    native_membership = models.UUIDField()
+    native_role = models.CharField(max_length=100)
+    portal_subject = models.CharField(max_length=16)
+    portal_organization = models.CharField(max_length=16)
+    entitlement_ciphertext = models.CharField(max_length=512)
+    expires_at = models.DateTimeField(db_index=True)
+    completion_digest = models.CharField(max_length=64, null=True, unique=True)
+    completion_expires_at = models.DateTimeField(null=True)
+    revoked = models.BooleanField(default=False)

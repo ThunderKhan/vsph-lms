@@ -16,6 +16,16 @@ class AccountJWTAuthentication(JWTAuthentication):
         if authenticated is None:
             return None
         user, token = authenticated
+        # Only portal-bound tokens trigger live external entitlement enforcement.
+        from accounts.portal_sso import SESSION_CLAIM, verify_token, guard_scope, verify_logout
+        if SESSION_CLAIM in token:
+            # Logout grants no data: it must remain possible to revoke only
+            # this signed native session locally when the broker is down.
+            if request.method == "POST" and request.resolver_match and request.resolver_match.url_name == "logout":
+                verify_logout(user, token)
+            else:
+                portal_session, membership = verify_token(user, token)
+                guard_scope(request, portal_session, membership)
         if user.must_change_password or token.get(PASSWORD_CHANGE_ONLY_CLAIM) is True:
             match = request.resolver_match
             if request.method != "POST" or match is None or match.url_name not in {

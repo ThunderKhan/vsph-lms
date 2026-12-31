@@ -438,3 +438,11 @@ CELERY_TIMEZONE = TIME_ZONE
 # CELERY SETTING
 CELERY_TASK_ALWAYS_EAGER = get_secret("CELERY_TASK_ALWAYS_EAGER", default=False, cast=bool)
 
+
+# Explicitly opt in to the separate portal integration; native login is unchanged.
+LMS_PORTAL_ENABLED = get_secret("LMS_PORTAL_ENABLED", default=False, cast=bool)
+LMS_PORTAL_PUBLIC_ORIGIN = get_secret("LMS_PORTAL_PUBLIC_ORIGIN", default="")
+LMS_PORTAL_BACKCHANNEL_ORIGIN = get_secret("LMS_PORTAL_BACKCHANNEL_ORIGIN", default="")
+LMS_PORTAL_CLIENT_SECRET = get_secret("LMS_PORTAL_CLIENT_SECRET", default="")
+LMS_PORTAL_BINDING_KEY = get_secret("LMS_PORTAL_BINDING_KEY", default="")
+LMS_PORTAL_LINKS_JSON = get_secret("LMS_PORTAL_LINKS_JSON", default="[]")

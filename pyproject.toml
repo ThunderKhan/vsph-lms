@@ -28,6 +28,7 @@ xlrd = "^2.0.1"
 django-storages = {extras = ["s3"], version = "^1.14.6"}
 boto3 = "^1.42.90"
 requests = "^2.33.1"
+cryptography = "50.0.2"
 gunicorn = ">=21.0"
 django-celery-results = "^2.6.0"
 pillow = ">=11,<14"
