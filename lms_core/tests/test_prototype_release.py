@@ -48,12 +48,14 @@ import django
 django.setup()
 from django.db import connection
 from django.conf import settings
+from django.db.migrations.executor import MigrationExecutor
 from django.test import Client
 from lms_core.prototype_release import check_database, PilotReleaseError, LOCK_KEY
 # Local fixture is initialized without TLS and cannot be addressed remotely.
 assert connection.settings_dict['HOST'] == '127.0.0.1'
 assert connection.settings_dict['NAME'].startswith('test_lms_pilot_')
 connection.settings_dict['OPTIONS'] = {'sslmode': 'disable'}
+expected_migrations = len(MigrationExecutor(connection).loader.graph.nodes)
 messages=[]
 def report(fmt, *args):
     messages.append(fmt % args)
@@ -84,7 +86,7 @@ check_database(report)
 assert any('initialized' in m for m in messages)
 with connection.cursor() as cur:
     cur.execute("SELECT COUNT(*) FROM django_migrations")
-    assert cur.fetchone()[0] == 138
+    assert cur.fetchone()[0] == expected_migrations
     cur.execute("SELECT data_type, is_nullable, column_default FROM information_schema.columns "
                 "WHERE table_schema='public' AND table_name='accounts_user' AND column_name='must_change_password'")
     assert cur.fetchone() == ('boolean', 'NO', None)
