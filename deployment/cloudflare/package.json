@@ -1,0 +1,14 @@
+{
+  "name": "vsph-lms-cloudflare-gateway",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test lms-gateway.test.mjs lms-gateway.runtime.test.mjs"
+  },
+  "devDependencies": {
+    "miniflare": "5.20261217.1"
+  },
+  "overrides": {
+    "ws": "8.23.4"
+  }
+}
