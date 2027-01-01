@@ -199,20 +199,18 @@ class StudentNodeProgress(SoftDeleteMixin):
         return f"{self.student.email} - {self.node.title} - {self.status}"
 
 
-# Provisional schema reconstruction only: original source/ORM behavior must
-# be confirmed by the migration author before this candidate is promoted.
 class VideoProgress(SoftDeleteMixin):
-    watch_seconds = models.FloatField()
-    completion_percentage = models.FloatField()
-    last_position_seconds = models.FloatField()
-    video_duration_seconds = models.FloatField()
-    is_completed = models.BooleanField()
+    student = models.ForeignKey(ORGANIZATION_MEMBER_MODEL, to_field='uuid', on_delete=models.CASCADE, related_name='video_progress')
+    node = models.ForeignKey(Node, on_delete=models.CASCADE, related_name='video_progress')
+    watch_seconds = models.FloatField(default=0)
+    completion_percentage = models.FloatField(default=0)
+    last_position_seconds = models.FloatField(default=0)
+    video_duration_seconds = models.FloatField(default=0)
+    is_completed = models.BooleanField(default=False)
     first_watched_at = models.DateTimeField(null=True, blank=True)
     last_watched_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
-    node = models.ForeignKey(Node, on_delete=models.PROTECT, related_name='+')
-    student = models.ForeignKey(ORGANIZATION_MEMBER_MODEL, to_field='uuid', on_delete=models.PROTECT, related_name='+')
 
     objects = TenantIsolatedManager()
 
@@ -221,9 +219,12 @@ class VideoProgress(SoftDeleteMixin):
             models.UniqueConstraint(
                 fields=['student', 'node'],
                 condition=models.Q(is_deleted=False),
-                name='unique_active_video_progress',
+                name='unique_active_video_progress'
             )
         ]
+
+    def __str__(self):
+        return f"{self.student.email} - {self.node.title} - {self.completion_percentage:.0f}%"
 
 
 class Task(SoftDeleteMixin):
