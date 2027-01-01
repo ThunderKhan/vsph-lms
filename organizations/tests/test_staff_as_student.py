@@ -3,12 +3,14 @@
 
 """A teacher must not turn staff into students and then manage them through the student endpoints."""
 
+from datetime import timedelta
 from unittest import mock
 
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from curriculum.models import Course
@@ -30,7 +32,12 @@ def w():
         "other": OrganizationMember.objects.create(organization=org, user=users["other"], role=r["teacher"]),
         "student": OrganizationMember.objects.create(organization=org, user=users["student"], role=r["student"]),
     }
-    batch = Batch.objects.create(organization=org, name="B1", start_date="2026-01-01", end_date="2026-12-31")
+    today = timezone.localdate()
+    batch = Batch.objects.create(
+        organization=org, name="B1",
+        start_date=today - timedelta(days=1),
+        end_date=today + timedelta(days=30),
+    )
     course = Course.objects.create(organization=org, title="C1")
     batch.courses.add(course)
     return dict(org=org, r=r, users=users, members=members, batch=batch, course=course)

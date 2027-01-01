@@ -142,7 +142,12 @@ class TestCurriculumCoverageBoost:
         student = User.objects.create_user(email="stu@test.com", password=TEST_PASSWORD)
         self.client.force_authenticate(user=student)
         
-        batch = Batch.objects.create(organization=self.org, name="Batch X", start_date="2026-01-01", end_date="2026-12-31")
+        today = timezone.localdate()
+        batch = Batch.objects.create(
+            organization=self.org, name="Batch X",
+            start_date=today - timedelta(days=1),
+            end_date=today + timedelta(days=30),
+        )
         
         # self.course is created in setup_method (older course)
         batch.courses.add(self.course)
