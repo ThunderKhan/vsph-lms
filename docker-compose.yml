@@ -32,6 +32,21 @@ services:
       retries: 10
     restart: unless-stopped
 
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: lms_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
   backend:
     build:
       context: .
@@ -78,6 +93,8 @@ services:
 
       # Number of reverse proxies in front of the app, used to find the client IP for rate limiting
       # NUM_PROXIES=1
+      # Use local PostgreSQL for development (Neon is unreachable from this environment)
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/lms_db?sslmode=disable
     volumes:
       # Live source. Overlays the image's copy so edits reload immediately.
       - .:/app
@@ -93,6 +110,8 @@ services:
       retries: 20
     depends_on:
       redis:
+        condition: service_healthy
+      postgres:
         condition: service_healthy
     restart: unless-stopped
 
@@ -185,3 +204,4 @@ services:
 volumes:
   redis_data:
   media_data:
+  postgres_data:

@@ -11,7 +11,9 @@ import { getMeta, type NodeMeta, type RoadmapNodeData } from "./courseMeta";
 import CurriculumHeading from "./CurriculumHeading";
 import ThumbnailPreview from "./ThumbnailPreview";
 import GuidanceSection from "./GuidanceSection";
-import VideoPlayer from "./VideoPlayer";
+import TrackedVideoPlayer, {
+  type VideoProgressSummary,
+} from "./TrackedVideoPlayer";
 import NodeCompletionArea from "./NodeCompletionArea";
 import LearningContentViewer from "@/components/course/LearningContentViewer";
 
@@ -142,6 +144,11 @@ function CurriculumTaskNode({
   // it directly and skip the request.
   const [detail, setDetail] = useState<ApiStudentNodeDetail | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
+  const [videoProgress, setVideoProgress] = useState<VideoProgressSummary>({
+    is_completed: false,
+    completion_percentage: 0,
+    threshold_percentage: 90,
+  });
   const needsDetail = !hasInlineContent(node);
 
   useEffect(() => {
@@ -315,18 +322,19 @@ function CurriculumTaskNode({
                 }}
               />
             )}
-            {detailMeta.isVideo && detailMeta.yid && (
-              <VideoPlayer title={detailMeta.title} yid={detailMeta.yid} />
-            )}
-            {detailMeta.isVideo && !detailMeta.yid && detailMeta.url && (
-              <div className="aspect-video w-full max-w-2xl mx-auto rounded-3xl overflow-hidden bg-black shadow-2xl">
-                <video
-                  src={detailMeta.url}
-                  controls
-                  className="w-full h-full"
-                  title={detailMeta.title}
-                />
-              </div>
+            {detailMeta.isVideo && (detailMeta.yid || detailMeta.url) && (
+              <TrackedVideoPlayer
+                orgId={orgId}
+                courseId={courseId}
+                moduleId={moduleId}
+                nodeId={node.id}
+                title={detailMeta.title}
+                yid={detailMeta.yid}
+                url={detailMeta.url}
+                isDone={isDone}
+                onNodeCompleted={onDone}
+                onProgressChange={setVideoProgress}
+              />
             )}
             <NodeCompletionArea
               nodeId={node.id}
@@ -334,6 +342,7 @@ function CurriculumTaskNode({
               moduleId={moduleId}
               isDone={isDone}
               meta={detailMeta}
+              videoProgress={videoProgress}
               onDone={onDone}
               onTaskSubmitted={onTaskSubmitted}
             />

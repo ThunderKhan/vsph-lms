@@ -3,9 +3,40 @@
 
 """One completion policy for manual completion, grading, and certificates."""
 
+from django.conf import settings
 from django.db import transaction
 from organizations.models import OrganizationMember
-from .models import Assessment, AssignmentSubmission, Node, Quiz, QuizSubmission, StudentNodeProgress, Task, TaskSubmission
+from .models import (
+    Assessment, AssignmentSubmission, LearningMaterial, Node, Quiz,
+    QuizSubmission, StudentNodeProgress, Task, TaskSubmission, VideoProgress,
+)
+
+
+def video_completion_threshold():
+    """Return the configured completion threshold as a percentage in [0, 100]."""
+    try:
+        value = float(getattr(settings, "VIDEO_COMPLETION_THRESHOLD", 90))
+    except (TypeError, ValueError):
+        return 90.0
+    if value != value:  # NaN
+        return 90.0
+    return min(100.0, max(0.0, value))
+
+
+def video_completion_percentage(watch_seconds, duration_seconds):
+    if not duration_seconds or duration_seconds <= 0:
+        return 0.0
+    percentage = max(0.0, float(watch_seconds)) / float(duration_seconds) * 100.0
+    return round(min(100.0, percentage), 2)
+
+
+def video_progress_is_complete(progress, threshold=None):
+    if progress is None:
+        return False
+    if progress.is_completed:
+        return True
+    threshold = video_completion_threshold() if threshold is None else threshold
+    return progress.completion_percentage >= threshold
 
 
 def _ineligible_reason(member, node):
@@ -31,7 +62,20 @@ def node_requirements(member, node):
     assessment = Assessment.objects.filter(node=node).first()
     task = Task.objects.filter(node=node).first()
     quizzes = Quiz.objects.filter(node=node)
-    has_requirements = assessment is not None or task is not None or quizzes.exists()
+    is_video = LearningMaterial.objects.filter(node=node, content_type="Video").exists()
+    has_requirements = (
+        assessment is not None or task is not None or quizzes.exists() or is_video
+    )
+
+    if is_video:
+        threshold = video_completion_threshold()
+        progress = VideoProgress.objects.filter(student=member, node=node).first()
+        if not video_progress_is_complete(progress, threshold):
+            watched = progress.completion_percentage if progress else 0
+            return has_requirements, (
+                f"Watch at least {threshold:g}% of the video to complete this node "
+                f"(currently {watched:.0f}%)."
+            )
 
     if assessment:
         threshold = assessment.passing_score_percentage

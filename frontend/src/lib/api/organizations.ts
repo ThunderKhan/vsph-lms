@@ -1958,6 +1958,48 @@ export async function getStudentNodeDetailApi(
   );
 }
 
+export interface ApiVideoProgress {
+  watch_seconds: number;
+  completion_percentage: number;
+  last_position_seconds: number;
+  video_duration_seconds: number;
+  is_completed: boolean;
+  first_watched_at: string | null;
+  last_watched_at: string | null;
+  threshold_percentage: number;
+  node_completed: boolean;
+}
+
+export interface VideoProgressPayload {
+  watch_seconds: number;
+  last_position_seconds: number;
+  video_duration_seconds: number;
+}
+
+export async function getVideoProgressApi(
+  orgId: string | number,
+  courseId: string | number,
+  moduleId: string | number,
+  nodeId: string | number,
+): Promise<ApiVideoProgress> {
+  return apiGet<ApiVideoProgress>(
+    ep.courses.modules.nodes.videoProgress(String(orgId), courseId, moduleId, nodeId),
+  );
+}
+
+export async function saveVideoProgressApi(
+  orgId: string | number,
+  courseId: string | number,
+  moduleId: string | number,
+  nodeId: string | number,
+  payload: VideoProgressPayload,
+): Promise<ApiVideoProgress> {
+  return apiPost<ApiVideoProgress>(
+    ep.courses.modules.nodes.videoProgress(String(orgId), courseId, moduleId, nodeId),
+    payload,
+  );
+}
+
 export async function completeModuleNodeApi(
   nodeId: string | number,
 ): Promise<void> {

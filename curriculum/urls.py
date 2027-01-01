@@ -16,6 +16,7 @@ from .views import (
     NodeContentUpdateAPIView,
     RoadmapRetrieveAPIView,
     CompleteNodeAPIView,
+    NodeVideoProgressAPIView,
     PendingEvaluationsAPIView,
     AssignmentSubmissionAPIView,
     TaskSubmissionAPIView,
@@ -52,6 +53,7 @@ urlpatterns = [
     path('organizations/<int:org_id>/courses/<int:course_id>/discussions/<int:thread_id>/replies/', DiscussionReplyCreateAPIView.as_view(), name='discussion-reply-create'),
     path('organizations/<int:org_id>/pending-evaluations/', PendingEvaluationsAPIView.as_view(), name='pending-evaluations'),
     path('nodes/<int:node_id>/complete/', CompleteNodeAPIView.as_view(), name='node-complete'),
+    path('organizations/<int:org_id>/courses/<int:course_id>/modules/<int:module_id>/nodes/<int:node_id>/video-progress/', NodeVideoProgressAPIView.as_view(), name='node-video-progress'),
     path('nodes/<int:node_id>/submit/', AssignmentSubmissionAPIView.as_view(), name='assignment-submission'),
     path('organizations/<int:org_id>/submissions/tasks/<int:submission_id>/review/', TeacherTaskReviewAPIView.as_view(), name='teacher-task-review'),
 

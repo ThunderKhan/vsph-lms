@@ -46,11 +46,11 @@ from .models import (
     Course, Module, Chapter, Node, LearningMaterial,
     StudentNodeProgress, Assessment,
     Task, Quiz, QuizQuestion, QuizOption,
-    TaskSubmission, QuizSubmission, QuizAnswer,
+    TaskSubmission, QuizSubmission, QuizAnswer, VideoProgress,
     DiscussionThread, DiscussionReply,
 )
 from curriculum.utils import normalize_correct_labels, next_sequence_order
-from curriculum.completion import reconcile_node_completion
+from curriculum.completion import reconcile_node_completion, video_completion_threshold
 
 class NormalizeURLField(serializers.URLField):
     def to_internal_value(self, data):
@@ -1036,6 +1036,35 @@ class NodeContentUpdateSerializer(serializers.Serializer):
 
 
 
+
+
+class VideoProgressUpdateSerializer(serializers.Serializer):
+    watch_seconds = serializers.FloatField(min_value=0, max_value=7 * 24 * 3600, required=False)
+    last_position_seconds = serializers.FloatField(min_value=0, max_value=7 * 24 * 3600, required=False)
+    video_duration_seconds = serializers.FloatField(min_value=0, max_value=7 * 24 * 3600, required=False)
+
+
+class VideoProgressSerializer(serializers.ModelSerializer):
+    threshold_percentage = serializers.SerializerMethodField()
+    node_completed = serializers.SerializerMethodField()
+
+    class Meta:
+        model = VideoProgress
+        fields = [
+            'watch_seconds', 'completion_percentage', 'last_position_seconds',
+            'video_duration_seconds', 'is_completed', 'first_watched_at',
+            'last_watched_at', 'threshold_percentage', 'node_completed',
+        ]
+
+    def get_threshold_percentage(self, obj):
+        return self.context.get('threshold_percentage', video_completion_threshold())
+
+    def get_node_completed(self, obj):
+        if not obj.node_id or not obj.student_id:
+            return False
+        return StudentNodeProgress.objects.filter(
+            student=obj.student, node_id=obj.node_id, status='Completed',
+        ).exists()
 
 
 class NodeProgressSerializer(serializers.ModelSerializer):

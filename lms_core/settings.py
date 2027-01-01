@@ -111,6 +111,11 @@ CSRF_TRUSTED_ORIGINS = list(
 )
 BACKEND_PUBLIC_URL = get_secret("BACKEND_PUBLIC_URL", default="")
 
+# Minimum watched percentage required to complete a video node.
+VIDEO_COMPLETION_THRESHOLD = max(
+    0, min(100, get_secret("VIDEO_COMPLETION_THRESHOLD", default=90, cast=int))
+)
+
 # ── Cookie scoping under /lms/ (ticket 005) ──────────────────────────────────
 # Session and CSRF cookies are scoped to the /lms/ path so they do not collide
 # with CRM cookies on shared origins like app.vsph.in (Phase 1).

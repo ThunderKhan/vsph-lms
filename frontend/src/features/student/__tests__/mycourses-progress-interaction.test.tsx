@@ -44,7 +44,7 @@ describe('StudentMyCourses - progress interactions', () => {
           id: 101,
           title: 'Foundations',
           nodes: [
-            { id: 201, title: 'Intro Video', learning_material: { content_type: 'video', content_url: 'https://youtube.com/watch?v=123' }, is_completed: false }
+            { id: 201, title: 'Intro Reading', learning_material: { content_type: 'Link', content_url: 'https://example.com/reading' }, is_completed: false }
           ]
         }
       ]

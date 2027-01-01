@@ -104,6 +104,12 @@ export const config = {
                 moduleId: string | number,
                 nodeId: string | number
               ) => `/organizations/${orgId}/courses/${courseId}/modules/${moduleId}/nodes/${nodeId}/`,
+              videoProgress: (
+                orgId: string,
+                courseId: string | number,
+                moduleId: string | number,
+                nodeId: string | number
+              ) => `/organizations/${orgId}/courses/${courseId}/modules/${moduleId}/nodes/${nodeId}/video-progress/`,
             },
             chapters: {
               list: (orgId: string, courseId: string | number, moduleId: string | number) =>
