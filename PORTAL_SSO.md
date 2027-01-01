@@ -96,7 +96,8 @@ not apply it to any live database. Review rollback: disable the LMS SSO
 client/feature flag before rollback; retain additive tables to preserve
 schema compatibility until a reviewed cleanup.
 
-Verify the actual edge routes before enabling: preserve query and exact
+Review the version-controlled [Cloudflare gateway](deployment/cloudflare/README.md)
+and its tests before release. Verify the actual edge routes before enabling: preserve query and exact
 redirect on `/lms/api/auth/portal/{start,callback,complete}/`, cookies and
 Set-Cookie, no caching, trusted ingress/Origin, and SPA
 `/lms/portal-login`; the existing `/lms/api/` prefix remains the LMS
