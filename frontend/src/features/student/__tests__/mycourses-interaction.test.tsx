@@ -26,7 +26,19 @@ vi.mock('react-router-dom', async () => {
 vi.mock('../../../lib/api/organizations', () => ({
   getMyCoursesApi: vi.fn(),
   getCourseRoadmapApi: vi.fn(),
-  completeModuleNodeApi: vi.fn()
+  completeModuleNodeApi: vi.fn(),
+  getVideoProgressApi: vi.fn().mockResolvedValue({
+    watch_seconds: 0,
+    completion_percentage: 0,
+    last_position_seconds: 0,
+    video_duration_seconds: 0,
+    is_completed: false,
+    first_watched_at: null,
+    last_watched_at: null,
+    threshold_percentage: 90,
+    node_completed: false,
+  }),
+  saveVideoProgressApi: vi.fn(),
 }))
 
 vi.mock('../../../stores/authStore', () => ({

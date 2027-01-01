@@ -14,6 +14,18 @@ vi.mock('../../../lib/api/organizations', () => ({
   getMyCoursesApi: vi.fn(),
   getCourseRoadmapApi: vi.fn(),
   completeModuleNodeApi: vi.fn(),
+  getVideoProgressApi: vi.fn().mockResolvedValue({
+    watch_seconds: 0,
+    completion_percentage: 0,
+    last_position_seconds: 0,
+    video_duration_seconds: 0,
+    is_completed: false,
+    first_watched_at: null,
+    last_watched_at: null,
+    threshold_percentage: 90,
+    node_completed: false,
+  }),
+  saveVideoProgressApi: vi.fn(),
 }))
 
 // Mock auth
@@ -35,12 +47,12 @@ const mockRoadmap = {
       nodes: [
         { 
           id: 201, 
-          title: 'Video Lesson', 
+          title: 'Reading Lesson', 
           quick_outline: [{ id: 1, text: 'Intro to Python' }],
           focus_areas: [{ id: 1, text: 'Syntax and Variables' }],
           learning_material: { 
-            content_type: 'video', 
-            content_url: 'https://youtube.com'
+            content_type: 'Link', 
+            content_url: 'https://example.com/reading'
           },
           is_completed: false 
         }
@@ -114,7 +126,7 @@ describe('StudentMyCourses – Node Interaction', () => {
     renderDetailView()
     
     // Easy module is already expanded by auto-expansion logic
-    expect(await screen.findByText(/Video Lesson/i)).toBeDefined()
+    expect(await screen.findByText(/Reading Lesson/i)).toBeDefined()
   })
 
   it('shows instructional guidance (Outline/Focus) when node is expanded', async () => {

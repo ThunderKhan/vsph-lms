@@ -18,6 +18,18 @@ vi.mock('../../../lib/api/organizations', () => ({
   completeModuleNodeApi: vi.fn(),
   getStudentNodeDetailApi: vi.fn(),
   getTaskSubmissionsApi: vi.fn(),
+  getVideoProgressApi: vi.fn().mockResolvedValue({
+    watch_seconds: 0,
+    completion_percentage: 0,
+    last_position_seconds: 0,
+    video_duration_seconds: 0,
+    is_completed: false,
+    first_watched_at: null,
+    last_watched_at: null,
+    threshold_percentage: 90,
+    node_completed: false,
+  }),
+  saveVideoProgressApi: vi.fn(),
 }))
 
 vi.mock('../../../lib/auth', () => ({

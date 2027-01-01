@@ -19,11 +19,13 @@ Including another URLconf
 """
 
 from django.contrib import admin
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth import get_user_model
+from django.http import HttpResponse
 from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
 from django.views.static import serve
+from rest_framework_simplejwt.tokens import AccessToken
 from drf_spectacular.views import (
     SpectacularAPIView,
     SpectacularSwaggerView,
@@ -31,6 +33,36 @@ from drf_spectacular.views import (
 )
 
 API_ORG_PREFIX = "lms/api/organizations/"
+
+
+def media_serve(request, path, document_root=None, show_indexes=False):
+    """
+    Serve media files, authenticating via session or ?access_token= query param.
+
+    The browser's <video> tag cannot send a Bearer Authorization header, so
+    course video URLs carry the JWT as a query parameter.  Session auth still
+    works for normal browser navigation.
+    """
+    User = get_user_model()
+
+    # Session auth (normal browser navigation).
+    if request.user.is_authenticated:
+        return serve(request, path, document_root=document_root, show_indexes=show_indexes)
+
+    # Token from query parameter (e.g. <video src="?access_token=...">).
+    token = request.GET.get("access_token")
+    if token:
+        try:
+            access = AccessToken(token)
+            user = User.objects.get(id=access["user_id"])
+            if user.is_active:
+                request.user = user
+                return serve(request, path, document_root=document_root, show_indexes=show_indexes)
+        except Exception:
+            pass
+
+    return HttpResponse("Unauthorized", status=401)
+
 
 urlpatterns = [
     path("admin/", admin.site.urls),
@@ -57,7 +89,7 @@ if not settings.USE_S3:
     urlpatterns += [
         path(
             f"{settings.MEDIA_URL.lstrip('/')}<path:path>",
-            login_required(serve),
+            media_serve,
             {"document_root": settings.MEDIA_ROOT},
         ),
     ]

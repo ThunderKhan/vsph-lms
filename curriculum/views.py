@@ -24,11 +24,14 @@ from organizations.permissions import IsOrgAdmin, IsOrgAdminOrTeacher
 from .models import (
     Course, Module, Chapter, Node, LearningMaterial,
     Assessment, AssignmentSubmission, StudentNodeProgress, Task, Quiz,
-    QuizQuestion, QuizOption, TaskSubmission, QuizSubmission,
+    QuizQuestion, QuizOption, TaskSubmission, QuizSubmission, VideoProgress,
     DiscussionThread, DiscussionReply,
 )
 from .permissions import IsCourseAdminOrTeacher
-from .completion import node_requirements, reconcile_node_completion
+from .completion import (
+    node_requirements, reconcile_node_completion,
+    video_completion_percentage, video_completion_threshold,
+)
 from .serializers import (
     CourseSerializer, ModuleSerializer, ChapterSerializer, NodeSerializer,
     LearningMaterialSerializer, TaskSerializer,
@@ -41,6 +44,8 @@ from .serializers import (
     StudentTaskResultSerializer,
     CourseProgressBreakdownSerializer,
     StudentOverallProgressSerializer,
+    VideoProgressUpdateSerializer,
+    VideoProgressSerializer,
     DiscussionThreadSerializer,
     DiscussionReplySerializer,
 )
@@ -1873,6 +1878,142 @@ class CompleteNodeAPIView(APIView):
             return Response({'detail': detail}, status=status.HTTP_400_BAD_REQUEST)
 
         return Response({'message': 'Node marked as completed.'})
+
+
+@extend_schema(tags=['Courses'])
+class NodeVideoProgressAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def _node(self, org_id, course_id, module_id, node_id):
+        return get_object_or_404(
+            Node,
+            id=node_id,
+            module_id=module_id,
+            module__course_id=course_id,
+            module__course__organization_id=org_id,
+        )
+
+    def _access(self, request, org_id, node):
+        error_response = _student_course_access_error_response(
+            request.user, node.module.course, org_id=org_id,
+        )
+        if error_response is not None:
+            return None, Response(error_response, status=status.HTTP_403_FORBIDDEN)
+        membership = _submitting_member(request.user, org_id)
+        if membership is None:
+            return None, Response(
+                {'detail': MSG_ONLY_LEARNERS_SUBMIT},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if not LearningMaterial.objects.filter(node=node, content_type='Video').exists():
+            return None, Response(
+                {'detail': 'Node does not contain a video.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        node_completed = StudentNodeProgress.objects.filter(
+            student=membership, node=node, status='Completed',
+        ).exists()
+        if not node_completed and not _student_can_access_node(request.user, node, request):
+            return None, Response(
+                {'detail': 'This content is locked. Complete the previous step to unlock it.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return membership, None
+
+    def _response(self, progress, threshold):
+        return Response(VideoProgressSerializer(
+            progress, context={'threshold_percentage': threshold},
+        ).data)
+
+    @extend_schema(summary="Get Video Progress", responses={200: VideoProgressSerializer})
+    def get(self, request, org_id, course_id, module_id, node_id):
+        node = self._node(org_id, course_id, module_id, node_id)
+        membership, error = self._access(request, org_id, node)
+        if error is not None:
+            return error
+        progress = VideoProgress.objects.filter(student=membership, node=node).first()
+        if progress is None:
+            progress = VideoProgress(student=membership, node=node)
+        return self._response(progress, video_completion_threshold())
+
+    @extend_schema(
+        summary="Save Video Progress",
+        request=VideoProgressUpdateSerializer,
+        responses={200: VideoProgressSerializer},
+    )
+    @transaction.atomic
+    def post(self, request, org_id, course_id, module_id, node_id):
+        return self._update(request, org_id, course_id, module_id, node_id)
+
+    @extend_schema(
+        summary="Update Video Progress",
+        request=VideoProgressUpdateSerializer,
+        responses={200: VideoProgressSerializer},
+    )
+    @transaction.atomic
+    def patch(self, request, org_id, course_id, module_id, node_id):
+        return self._update(request, org_id, course_id, module_id, node_id)
+
+    def _update(self, request, org_id, course_id, module_id, node_id):
+        node = self._node(org_id, course_id, module_id, node_id)
+        membership, error = self._access(request, org_id, node)
+        if error is not None:
+            return error
+
+        serializer = VideoProgressUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        payload = serializer.validated_data
+
+        membership = OrganizationMember.objects.select_for_update().get(pk=membership.pk)
+        progress = VideoProgress.objects.select_for_update().filter(
+            student=membership, node=node,
+        ).first()
+
+        duration = payload.get(
+            'video_duration_seconds',
+            progress.video_duration_seconds if progress else 0,
+        )
+        if not duration or duration <= 0:
+            return Response(
+                {'video_duration_seconds': ['A positive video duration is required.']},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        previous_watch = progress.watch_seconds if progress else 0
+        submitted_watch = payload.get('watch_seconds')
+        watch_seconds = max(
+            previous_watch,
+            0 if submitted_watch is None else submitted_watch,
+        )
+        watch_seconds = min(watch_seconds, duration)
+
+        threshold = video_completion_threshold()
+        percentage = video_completion_percentage(watch_seconds, duration)
+
+        last_position = payload.get(
+            'last_position_seconds',
+            progress.last_position_seconds if progress else 0,
+        )
+        last_position = min(max(0, last_position), duration)
+
+        now = timezone.now()
+        was_completed = bool(progress and progress.is_completed)
+        if progress is None:
+            progress = VideoProgress(
+                student=membership, node=node, first_watched_at=now,
+            )
+        progress.watch_seconds = watch_seconds
+        progress.video_duration_seconds = duration
+        progress.completion_percentage = percentage
+        progress.last_position_seconds = last_position
+        progress.is_completed = was_completed or percentage >= threshold
+        progress.last_watched_at = now
+        progress.save()
+
+        if progress.is_completed:
+            reconcile_node_completion(membership, node)
+
+        return self._response(progress, threshold)
 
 
 @extend_schema(tags=['Courses'])

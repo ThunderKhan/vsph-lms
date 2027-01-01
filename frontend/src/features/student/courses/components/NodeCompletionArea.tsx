@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { CheckCircle, FileText } from "lucide-react";
 import { getTaskSubmissionsApi } from "@/lib/api/organizations";
 import type { NodeMeta } from "./courseMeta";
+import type { VideoProgressSummary } from "./TrackedVideoPlayer";
 import TaskSubmission, { type StudentTaskSubmission } from "./TaskSubmission";
 import QuizSection from "./QuizSection";
 
@@ -19,6 +20,7 @@ export default function NodeCompletionArea({
   moduleId,
   isDone,
   meta,
+  videoProgress,
   onDone,
   onTaskSubmitted,
 }: Readonly<{
@@ -27,6 +29,7 @@ export default function NodeCompletionArea({
   moduleId: string;
   isDone: boolean;
   meta: NodeMeta;
+  videoProgress?: VideoProgressSummary | null;
   onDone: () => Promise<void> | void;
   onTaskSubmitted: () => void;
 }>) {
@@ -50,6 +53,8 @@ export default function NodeCompletionArea({
 
   const hasSubmission = meta.taskSubmission != null || submissions.length > 0;
   const taskNotSubmitted = meta.isTask && !hasSubmission;
+  const videoIncomplete =
+    meta.isVideo && !(videoProgress?.is_completed ?? false);
   const markLabel = isCompleting ? "MARKING..." : "MARK AS COMPLETED";
 
   return (
@@ -97,7 +102,9 @@ export default function NodeCompletionArea({
           <div>
             <button
               onClick={handleLocalDone}
-              disabled={isDone || isCompleting || taskNotSubmitted}
+              disabled={
+                isDone || isCompleting || taskNotSubmitted || videoIncomplete
+              }
               className={`inline-flex items-center gap-2 px-5 py-2 text-xs font-semibold rounded-lg transition-all ${isDone ? "bg-brand-teal text-white cursor-default" : "bg-slate-900 text-white hover:bg-brand-teal"} disabled:opacity-50 disabled:cursor-not-allowed`}
             >
               <CheckCircle
@@ -108,6 +115,13 @@ export default function NodeCompletionArea({
             {taskNotSubmitted && (
               <p className="text-[11px] text-amber-600 font-medium mt-1">
                 Submit your task first to mark as complete.
+              </p>
+            )}
+            {videoIncomplete && !isDone && (
+              <p className="text-[11px] text-amber-600 font-medium mt-1">
+                {videoProgress
+                  ? `Watch at least ${Math.round(videoProgress.threshold_percentage)}% of the video to complete this step (${Math.round(videoProgress.completion_percentage)}% watched).`
+                  : "Loading video progress..."}
               </p>
             )}
           </div>
