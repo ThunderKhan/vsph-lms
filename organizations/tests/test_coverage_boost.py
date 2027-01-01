@@ -1,8 +1,11 @@
 # SPDX-FileCopyrightText: 2026 Pace Wisdom Solutions Pvt. Ltd.
 # SPDX-License-Identifier: Apache-2.0
 
+from datetime import timedelta
+
 import pytest
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 from accounts.models import User
@@ -26,7 +29,12 @@ class TestOrganizationsCoverageBoost:
         OrganizationMember.objects.get_or_create(organization=self.org, user=self.admin, role=self.admin_role)
         self.client.force_authenticate(user=self.admin)
         
-        self.batch = Batch.objects.create(organization=self.org, name="Batch 1", start_date="2026-01-01", end_date="2026-12-31")
+        today = timezone.localdate()
+        self.batch = Batch.objects.create(
+            organization=self.org, name="Batch 1",
+            start_date=today - timedelta(days=1),
+            end_date=today + timedelta(days=30),
+        )
         self.course = Course.objects.create(organization=self.org, title="Org Course")
 
     def _get_data(self, resp):

@@ -199,6 +199,34 @@ class StudentNodeProgress(SoftDeleteMixin):
         return f"{self.student.email} - {self.node.title} - {self.status}"
 
 
+class VideoProgress(SoftDeleteMixin):
+    student = models.ForeignKey(ORGANIZATION_MEMBER_MODEL, to_field='uuid', on_delete=models.CASCADE, related_name='video_progress')
+    node = models.ForeignKey(Node, on_delete=models.CASCADE, related_name='video_progress')
+    watch_seconds = models.FloatField(default=0)
+    completion_percentage = models.FloatField(default=0)
+    last_position_seconds = models.FloatField(default=0)
+    video_duration_seconds = models.FloatField(default=0)
+    is_completed = models.BooleanField(default=False)
+    first_watched_at = models.DateTimeField(null=True, blank=True)
+    last_watched_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    objects = TenantIsolatedManager()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['student', 'node'],
+                condition=models.Q(is_deleted=False),
+                name='unique_active_video_progress'
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.student.email} - {self.node.title} - {self.completion_percentage:.0f}%"
+
+
 class Task(SoftDeleteMixin):
     node = models.OneToOneField(Node, on_delete=models.CASCADE, related_name='task')
     title = models.CharField(max_length=255)
