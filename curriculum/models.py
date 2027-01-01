@@ -199,6 +199,33 @@ class StudentNodeProgress(SoftDeleteMixin):
         return f"{self.student.email} - {self.node.title} - {self.status}"
 
 
+# Provisional schema reconstruction only: original source/ORM behavior must
+# be confirmed by the migration author before this candidate is promoted.
+class VideoProgress(SoftDeleteMixin):
+    watch_seconds = models.FloatField()
+    completion_percentage = models.FloatField()
+    last_position_seconds = models.FloatField()
+    video_duration_seconds = models.FloatField()
+    is_completed = models.BooleanField()
+    first_watched_at = models.DateTimeField(null=True, blank=True)
+    last_watched_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    node = models.ForeignKey(Node, on_delete=models.PROTECT, related_name='+')
+    student = models.ForeignKey(ORGANIZATION_MEMBER_MODEL, to_field='uuid', on_delete=models.PROTECT, related_name='+')
+
+    objects = TenantIsolatedManager()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['student', 'node'],
+                condition=models.Q(is_deleted=False),
+                name='unique_active_video_progress',
+            )
+        ]
+
+
 class Task(SoftDeleteMixin):
     node = models.OneToOneField(Node, on_delete=models.CASCADE, related_name='task')
     title = models.CharField(max_length=255)

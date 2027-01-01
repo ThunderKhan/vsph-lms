@@ -168,5 +168,43 @@ with override_settings(CACHES={'default': {'BACKEND': 'django.core.cache.backend
     assert protected(original_token).status_code == 401
     assert protected(restricted).status_code == 401
     assert protected(login('Fresh-fixture-pass-456').json()['access']).status_code == 200
+# A reconstructed VideoProgress migration must be accepted by the real
+# adoption guard and preserve pre-existing progress rows.
+from django.db import IntegrityError, transaction
+from curriculum.models import Course, Module, Node, VideoProgress
+from organizations.models import Organization, OrganizationMember
+from rbac.models import Role
+student = User.objects.create_user(email='student@fixture.test', password='Fixture-only-pass-123')
+org = Organization.objects.create(name='Fixture organization', contact_email='org@fixture.test')
+role, _ = Role.objects.get_or_create(name='student')
+membership = OrganizationMember.objects.create(user=student, organization=org, role=role)
+course = Course._base_manager.create(organization=org, title='Fixture course')
+module = Module.objects.create(course=course, title='Fixture module')
+nodes = [Node.objects.create(module=module, title=f'Fixture node {i}') for i in (1, 2)]
+fields = dict(student=membership, watch_seconds=5.0, completion_percentage=50.0,
+              last_position_seconds=5.0, video_duration_seconds=10.0, is_completed=False)
+for node in nodes:
+    VideoProgress._base_manager.create(node=node, **fields)
+try:
+    with transaction.atomic():
+        VideoProgress._base_manager.create(node=nodes[0], **fields)
+except IntegrityError:
+    pass
+else:
+    raise AssertionError("Duplicate active student/node progress admitted")
+
+def progress_snapshot():
+    with connection.cursor() as cur:
+        cur.execute("SELECT * FROM curriculum_videoprogress ORDER BY id")
+        return cur.fetchall()
+
+before = progress_snapshot()
+assert len(before) == 2
+executor = MigrationExecutor(connection)
+assert set(executor.loader.applied_migrations) == set(executor.loader.graph.nodes)
+assert ('curriculum', '0041_videoprogress') in executor.loader.applied_migrations
+check_database(report)
+assert 'schema verified:' in messages[-1] and 'no changes' in messages[-1]
+assert progress_snapshot() == before
 connection.close()
 """
