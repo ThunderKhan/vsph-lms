@@ -250,7 +250,8 @@ def test_crm_branded_reset_template_escapes_values_and_restricts_url():
     )
     assert "&lt;img onerror=" in result and "&lt;script&gt;" in result
     assert "<script>" not in result and "token=fake&amp;other=synthetic" in result
-    assert "vsph-logo-email.png" in result and "#00255A" in result
+    assert 'src="https://app.vsph.in/lms/branding/vsph-logo-email.png"' in result and "#00255A" in result
+    assert 'src="https://app.vsph.in/vsph-logo-email.png"' not in result
     for wrong in ("http://app.vsph.in/lms/reset-password?token=bad", "javascript:bad",
                   "https://external.example/lms/reset-password?token=bad", "https://app.vsph.in/other?token=bad"):
         with pytest.raises(ValueError):
@@ -265,6 +266,7 @@ def test_welcome_uses_guarded_resend_and_canonical_lms_login(resend):
     assert payload["from"] == "noreply@vsph.in"
     assert "https://app.vsph.in/lms/login" in payload["text"]
     assert 'href="https://app.vsph.in/lms/login"' in payload["html"]
+    assert 'src="https://app.vsph.in/lms/branding/vsph-logo-email.png"' in payload["html"]
     assert secret in payload["text"]  # only the approved mail body carries this temporary password
     with pytest.raises(EmailDeliveryError):
         send_welcome_email("not-approved@lms.test", secret, "Synthetic Org")

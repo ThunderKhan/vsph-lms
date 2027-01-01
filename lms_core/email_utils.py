@@ -36,76 +36,57 @@ def build_frontend_url(path: str, base_url: str | None = None) -> str:
     return f"{frontend_base}/{path.lstrip('/')}"
 
 
-def _brand_palette() -> dict:
-    return {
-        "primary": "#2563eb",
-        "accent": "#1e40af",
-        "surface": "#ffffff",
-        "border": "#e2e8f0",
-        "muted": "#64748b",
-        "background": "#f8fafc",
-    }
+LMS_EMAIL_LOGO_URL = "https://app.vsph.in/lms/branding/vsph-logo-email.png"
 
 
-def _render_outer_template(
-    title_text, brand_html, palette, avatar, recipient, 
-    body_content_html, cta_link, button_label, footer_text, no_reply_text, unique_id
-):
-    return f"""<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{title_text}</title>
-  <style>
-    body {{ margin: 0; padding: 24px; background-color: #f8fafc; font-family: sans-serif; }}
-    .card {{ background: #ffffff; border-radius: 24px; overflow: hidden; box-shadow: 0 4px 24px rgba(0,0,0,0.06); border: 1px solid #e2e8f0; }}
-  </style>
-</head>
-<body>
-  <div style="max-width:600px;margin:0 auto;padding:20px 0;">
-    <div class="card">
-      <div style="background-color:#000000;padding:48px 40px;text-align:left;color:#ffffff;">
-        {brand_html}
-        <div style="font-size:36px;line-height:1.1;font-weight:800;letter-spacing:-0.02em;">{title_text}</div>
-      </div>
-      
-      <div style="padding:40px;">
-        <div style="display:table;width:100%;background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:16px;padding:16px;margin-bottom:32px;">
-          <div style="display:table-cell;width:48px;vertical-align:middle;">
-             <div style="width:44px;height:44px;background-color:{palette["primary"]};border-radius:10px;color:#ffffff;text-align:center;line-height:44px;font-weight:700;font-size:18px;">{avatar}</div>
-          </div>
-          <div style="display:table-cell;padding-left:16px;vertical-align:middle;">
-            <div style="font-size:11px;text-transform:uppercase;color:#64748b;font-weight:700;letter-spacing:0.05em;">Recipient</div>
-            <div style="font-size:15px;color:#0f172a;font-weight:700;">{recipient}</div>
-          </div>
-        </div>
+def _render_email_shell(title_text, body_html, footer_label="Automated LMS message."):
+    """Shared VSPH email layout; insert only escaped text or trusted markup.
 
-        {body_content_html}
-        
-        <div style="text-align:center;margin-bottom:40px;">
-          <a href="{cta_link}" style="display:inline-block;background-color:#000000;color:#ffffff !important;padding:18px 48px;border-radius:12px;text-decoration:none;font-weight:700;font-size:16px;box-shadow:0 10px 15px rgba(0,0,0,0.15);">
-             <span style="color:#ffffff !important;">{button_label}</span>
-          </a>
-        </div>
+    Match the CRM and App Portal account emails without depending on either
+    frontend for image delivery. Keep all styling inline for mail clients.
+    """
+    return f'''<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{title_text}</title></head>
+<body style="margin:0;padding:0;background:#ffffff;color:#334155;font-family:Arial,Helvetica,sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background:#ffffff">
+<tr><td bgcolor="#001B44" style="background:#001B44;padding:30px 20px;text-align:center">
+<img src="{LMS_EMAIL_LOGO_URL}" alt="VSPH" width="200" style="display:block;width:200px;max-width:100%;height:auto;border:0;margin:0 auto;color:#ffffff;font:700 22px Arial,Helvetica,sans-serif">
+<p style="color:#ffffff;margin:10px 0 0;font:600 14px/1.5 Arial,Helvetica,sans-serif">Learning Management System</p>
+</td></tr>
+<tr><td style="padding:28px 24px;font:16px/1.65 Arial,Helvetica,sans-serif;overflow-wrap:anywhere;word-break:break-word">
+{body_html}
+</td></tr>
+<tr><td bgcolor="#001B44" style="background:#001B44;padding:30px 20px;text-align:center;color:#bfcddd;font:13px/1.6 Arial,Helvetica,sans-serif"><p style="margin:0 0 8px;font-size:16px;font-weight:700;color:#ffffff">VSPH</p><p style="margin:0 0 6px">Innovation. Technology. People.</p><p style="margin:0 0 6px"><a href="https://vsph.in/" style="color:#9bc9ff;text-decoration:underline">vsph.in</a></p><p style="margin:0;font-size:12px">{escape(footer_label)}</p></td></tr>
+</table></body></html>'''
 
-        <div style="border-top:1px solid #e2e8f0;padding-top:32px;margin-bottom:32px;">
-          <div style="font-size:14px;color:#64748b;margin-bottom:12px;">{footer_text}</div>
-          <div style="word-break:break-all;">
-            <a href="{cta_link}" style="color:{palette["primary"]};font-size:13px;text-decoration:none;font-weight:600;">{cta_link}</a>
-          </div>
-        </div>
 
-        <div style="background-color:#f1f5f9;border-left:4px solid {palette["primary"]};padding:20px;border-radius:12px;">
-          <div style="font-size:11px;font-weight:800;color:{palette["primary"]};text-transform:uppercase;margin-bottom:6px;letter-spacing:0.05em;">Notice</div>
-          <div style="font-size:13px;color:#475569;line-height:1.5;">{no_reply_text}</div>
-          <div style="display:none;font-size:1px;color:#f1f5f9;">ID:{unique_id}</div>
-        </div>
-      </div>
-    </div>
-  </div>
-</body>
-</html>"""
+def _email_button(label, href):
+    return f'<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px"><tr><td bgcolor="#00255A" style="background:#00255A;border-radius:4px"><a href="{href}" style="display:inline-block;border:1px solid #00255A;padding:12px 20px;color:#ffffff;font:600 16px/1.4 Arial,Helvetica,sans-serif;text-decoration:none">{label}</a></td></tr></table>'
+
+
+def _email_heading(title, kicker):
+    return (
+        f'<p style="margin:0 0 12px;color:#0069C8;font-size:14px;font-weight:700">{kicker}</p>'
+        f'<h1 style="margin:0 0 20px;color:#00255A;font-size:28px;font-weight:700;line-height:1.25">{title}</h1>'
+    )
+
+
+def _email_link_note(note, href):
+    return f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse"><tr><td style="border-top:1px solid #D5DEE7;padding-top:18px;color:#334155;font:14px/1.6 Arial,Helvetica,sans-serif">{note}<br><a href="{href}" style="color:#0069C8;text-decoration:underline;word-break:break-all;overflow-wrap:anywhere">{href}</a></td></tr></table>'
+
+
+def _render_branded_body(ctx, body_content_html):
+    body = f'''
+{_email_heading(ctx["title_text"], ctx["organization"])}
+<p style="margin:0 0 16px"><strong>Recipient:</strong> {ctx["recipient"]}</p>
+{body_content_html}
+{_email_button(ctx["button_label"], ctx["cta_link"])}
+{_email_link_note(ctx["footer_text"], ctx["cta_link"])}
+<p style="margin:20px 0 0;color:#334155;font-size:14px;line-height:1.65">{ctx["no_reply_text"]}</p>
+<span style="display:none;font-size:1px;color:#ffffff">ID:{ctx["unique_id"]}</span>
+'''
+    return _render_email_shell(ctx["title_text"], body)
 
 
 def _build_branded_email_context(
@@ -120,32 +101,16 @@ def _build_branded_email_context(
     footer_note: str,
     no_reply_note: str,
 ) -> dict:
-    palette = _brand_palette()
-    org_name = getattr(organization, "name", "") or "LMS"
-    sender_name = escape(org_name)
-    title_text = escape(title)
-    intro_text = escape(intro)
-    button_label = escape(cta_label)
-    footer_text = escape(footer_note)
-    no_reply_text = escape(no_reply_note)
-    recipient = escape(recipient_name if recipient_name else recipient_email)
-    cta_link = escape(cta_url, quote=True)
-    avatar = escape((recipient_name or recipient_email)[:1].upper() if (recipient_name or recipient_email) else "U")
-    unique_id = uuid.uuid4().hex[:8]
-    brand_html = f'<div style="font-size:14px;font-weight:700;text-transform:uppercase;letter-spacing:0.1em;opacity:0.9;margin-bottom:12px;color:#ffffff;">{sender_name}</div>'
-
     return {
-        "palette": palette,
-        "brand_html": brand_html,
-        "title_text": title_text,
-        "intro_text": intro_text,
-        "button_label": button_label,
-        "footer_text": footer_text,
-        "no_reply_text": no_reply_text,
-        "recipient": recipient,
-        "cta_link": cta_link,
-        "avatar": avatar,
-        "unique_id": unique_id,
+        "organization": escape(getattr(organization, "name", "") or "LMS"),
+        "title_text": escape(title),
+        "intro_text": escape(intro),
+        "button_label": escape(cta_label),
+        "footer_text": escape(footer_note),
+        "no_reply_text": escape(no_reply_note),
+        "recipient": escape(recipient_name if recipient_name else recipient_email),
+        "cta_link": escape(cta_url, quote=True),
+        "unique_id": uuid.uuid4().hex[:8],
     }
 
 
@@ -172,12 +137,8 @@ def render_branded_email(
         footer_note=footer_note,
         no_reply_note=no_reply_note,
     )
-    body_content_html = f'<div style="font-size:16px;line-height:1.6;color:#334155;margin-bottom:40px;">{ctx["intro_text"]}</div>'
-
-    return _render_outer_template(
-        ctx["title_text"], ctx["brand_html"], ctx["palette"], ctx["avatar"], ctx["recipient"],
-        body_content_html, ctx["cta_link"], ctx["button_label"], ctx["footer_text"], ctx["no_reply_text"], ctx["unique_id"]
-    )
+    body_content_html = f'<p style="margin:0 0 16px">{ctx["intro_text"]}</p>'
+    return _render_branded_body(ctx, body_content_html)
 
 
 def resolve_from_email(organization=None) -> str:
@@ -206,28 +167,16 @@ def render_resend_password_reset_email(*, recipient_email: str, organization_nam
     href = escape(reset_link, quote=True)
     account = escape(recipient_email)
     organization = escape(organization_name or "VSPH LMS")
-    return f'''<!doctype html>
-<html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Reset your LMS password</title></head>
-<body style="margin:0;padding:0;background:#ffffff;color:#334155;font-family:Arial,Helvetica,sans-serif">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background:#ffffff">
-<tr><td bgcolor="#001B44" style="background:#001B44;padding:30px 20px;text-align:center">
-<img src="https://app.vsph.in/vsph-logo-email.png" alt="VSPH" width="200" style="display:block;width:200px;max-width:100%;height:auto;border:0;margin:0 auto;color:#ffffff;font:700 22px Arial,Helvetica,sans-serif">
-<p style="color:#ffffff;margin:10px 0 0;font:600 14px/1.5 Arial,Helvetica,sans-serif">Learning Management System</p>
-</td></tr>
-<tr><td style="padding:28px 24px;font:16px/1.65 Arial,Helvetica,sans-serif;overflow-wrap:anywhere;word-break:break-word">
-<p style="margin:0 0 12px;color:#0069C8;font-size:14px;font-weight:700">Account security</p>
-<h1 style="margin:0 0 20px;color:#00255A;font-size:28px;font-weight:700;line-height:1.25">Reset your password</h1>
+    body = f'''
+{_email_heading("Reset your password", "Account security")}
 <p style="margin:0 0 16px">We received a request to reset the password for your account with {organization}.</p>
 <p style="margin:0 0 16px"><strong>Account:</strong> {account}</p>
 <p style="margin:0 0 16px">Choose a new password using the button below.</p>
-<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px"><tr><td bgcolor="#00255A" style="background:#00255A;border-radius:4px"><a href="{href}" style="display:inline-block;border:1px solid #00255A;padding:12px 20px;color:#ffffff;font:600 16px/1.4 Arial,Helvetica,sans-serif;text-decoration:none">Reset password</a></td></tr></table>
+{_email_button("Reset password", href)}
 <p style="margin:0 0 16px;color:#334155;font-size:14px;line-height:1.65">This link expires. If you did not request a password reset, you can safely ignore this email.</p>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse"><tr><td style="border-top:1px solid #D5DEE7;padding-top:18px;color:#334155;font:14px/1.6 Arial,Helvetica,sans-serif">If the button doesn't work, copy and paste this link into your browser:<br><a href="{href}" style="color:#0069C8;text-decoration:underline;word-break:break-all;overflow-wrap:anywhere">{href}</a></td></tr></table>
-</td></tr>
-<tr><td bgcolor="#001B44" style="background:#001B44;padding:30px 20px;text-align:center;color:#bfcddd;font:13px/1.6 Arial,Helvetica,sans-serif"><p style="margin:0 0 8px;font-size:16px;font-weight:700;color:#ffffff">VSPH</p><p style="margin:0 0 6px">Innovation. Technology. People.</p><p style="margin:0 0 6px"><a href="https://vsph.in/" style="color:#9bc9ff;text-decoration:underline">vsph.in</a></p><p style="margin:0;font-size:12px">Automated account security message.</p></td></tr>
-</table></body></html>'''
-
+{_email_link_note("If the button doesn't work, copy and paste this link into your browser:", href)}
+'''
+    return _render_email_shell("Reset your LMS password", body, "Automated account security message.")
 
 
 def _contains_header_controls(value):
@@ -442,10 +391,8 @@ def render_branded_assignment_email(
         {courses_block}
     """
 
-    return _render_outer_template(
-        ctx["title_text"], ctx["brand_html"], ctx["palette"], ctx["avatar"], ctx["recipient"],
-        body_content_html, ctx["cta_link"], ctx["button_label"], ctx["footer_text"], ctx["no_reply_text"], ctx["unique_id"]
-    )
+    return _render_branded_body(ctx, body_content_html)
+
 
 def send_welcome_email(to_email: str, temp_password: str, org_name: str = "LMS"):
     """Send the established temporary-password welcome email securely."""
@@ -467,69 +414,21 @@ def send_welcome_email(to_email: str, temp_password: str, org_name: str = "LMS")
         f"Login here: {login_url}\n"
     )
 
-    # HTML body
-    html_body = f"""
-    <!DOCTYPE html>
-    <html>
-    <head>
-      <meta charset="UTF-8">
-      <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <title>Welcome to {escape(org_name)}</title>
-      <style>
-        body {{ margin: 0; padding: 24px; background-color: #f8fafc; font-family: sans-serif; }}
-        .card {{ background: #ffffff; border-radius: 24px; overflow: hidden; box-shadow: 0 4px 24px rgba(0,0,0,0.06); border: 1px solid #e2e8f0; }}
-        .card-inner {{ padding: 40px; }}
-        .brand {{ font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; opacity: 0.9; margin-bottom: 12px; color: #ffffff; }}
-        .card-header {{ background-color: #000000; padding: 48px 40px; text-align: left; color: #ffffff; }}
-        .card-body {{ padding: 40px; }}
-        .title {{ font-size: 36px; line-height: 1.1; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 24px; }}
-        .badge {{ display: inline-block; background-color: #f1f5f9; color: #2563eb; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 4px 12px; border-radius: 6px; margin-bottom: 24px; }}
-        .info-box {{ background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 16px; padding: 24px; margin-bottom: 32px; }}
-        .info-row {{ margin-bottom: 12px; }}
-        .info-label {{ font-size: 11px; text-transform: uppercase; color: #64748b; font-weight: 700; }}
-        .info-value {{ font-size: 15px; color: #0f172a; font-weight: 700; }}
-        .cta-button {{ display: inline-block; background-color: #000000; color: #ffffff !important; padding: 18px 48px; border-radius: 12px; text-decoration: none; font-weight: 700; font-size: 16px; box-shadow: 0 10px 15px rgba(0,0,0,0.15); }}
-        .footer {{ border-top: 1px solid #e2e8f0; padding-top: 32px; margin-bottom: 32px; }}
-        .footer-text {{ font-size: 14px; color: #64748b; margin-bottom: 12px; }}
-        .footer-link {{ color: #2563eb; font-size: 13px; text-decoration: none; font-weight: 600; }}
-        .notice-box {{ background-color: #f1f5f9; border-left: 4px solid #2563eb; padding: 20px; border-radius: 12px; }}
-        .notice-title {{ font-size: 11px; font-weight: 800; color: #2563eb; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }}
-        .notice-text {{ font-size: 13px; color: #475569; line-height: 1.5; }}
-      </style>
-    </head>
-    <body>
-      <div style="max-width:600px;margin:0 auto;padding:20px 0;">
-        <div class="card">
-          <div class="card-inner">
-            <div class="brand">VSPH LMS</div>
-            <div class="title">Welcome to {escape(org_name)}</div>
-
-            <div class="badge">New Account</div>
-
-            <div class="info-box">
-              <div class="info-row"><span class="info-label">Email:</span> {escape(to_email)}</div>
-              <div class="info-row"><span class="info-label">Temporary Password:</span> {escape(temp_password)}</div>
-            </div>
-
-            <div style="text-align:center;margin-bottom:40px;">
-              <a href="{escape(login_url, quote=True)}" class="cta-button">Login Now</a>
-            </div>
-
-            <div class="footer">
-              <div class="footer-text">{escape("This is an automated no-reply email. Please do not reply to this message.")}</div>
-              <div style="word-break:break-all;"><a href="{escape(login_url, quote=True)}" class="footer-link">{escape(login_url)}</a></div>
-            </div>
-
-            <div class="notice-box">
-              <div class="notice-title">Notice</div>
-              <div class="notice-text">{escape("Please change your password after your first login for security reasons.")}</div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </body>
-    </html>
-    """
+    # HTML body; the temporary credential remains only in the approved email.
+    title = f"Welcome to {escape(org_name)}"
+    href = escape(login_url, quote=True)
+    html_body = _render_email_shell(
+        title,
+        f'''
+{_email_heading(title, "New account")}
+<p style="margin:0 0 16px"><strong>Email:</strong> {escape(to_email)}</p>
+<p style="margin:0 0 16px;overflow-wrap:anywhere"><strong>Temporary Password:</strong> {escape(temp_password)}</p>
+{_email_button("Login Now", href)}
+<p style="margin:0 0 16px;color:#334155;font-size:14px;line-height:1.65">Please change your password after your first login for security reasons.</p>
+{_email_link_note("This is an automated no-reply email. Please do not reply to this message.", href)}
+''',
+        "Automated account security message.",
+    )
 
     return send_html_email_via_ses(
         subject=f"Welcome to {org_name} - Your Login Credentials",

@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { handle } from './lms-gateway.mjs';
+import { readFile } from 'node:fs/promises';
 
 const site='https://app.vsph.in';
 const api='https://vsph-lms-api.onrender.com';
@@ -195,4 +196,24 @@ test('finish SPA stays private, uncached and no-referrer; ordinary static assets
   assert.equal(await asset.text(),'/assets/index.js');
   assert.equal(asset.headers.get('Cache-Control'),'public, max-age=31536000, immutable');
   assert.equal((await handle(make('/lms/media/private.jpg'),env)).status,404);
+});
+
+
+test('LMS email logo resolves only through its own anonymous branding asset',async()=>{
+  const logo=await readFile(new URL('../../frontend/public/branding/vsph-logo-email.png',import.meta.url));
+  const assetEnv={ASSETS:{fetch:async request=>{
+    assert.equal(request.url,site+'/branding/vsph-logo-email.png');
+    assert.equal(request.headers.get('Cookie'),null);
+    assert.equal(request.headers.get('Authorization'),null);
+    return new Response(request.method==='HEAD'?null:logo,{headers:{'Content-Type':'image/png'}});
+  }}};
+  for(const method of ['GET','HEAD']){
+    const response=await handle(make('/lms/branding/vsph-logo-email.png',method,{Cookie:browserCookies,Authorization:'Bearer private'}),assetEnv,()=>assert.fail('must not contact CRM or LMS API'));
+    assert.equal(response.status,200);
+    assert.equal(response.headers.get('Content-Type'),'image/png');
+    assert.equal(response.headers.get('Cache-Control'),'no-cache');
+    assert.equal(response.headers.get('X-Content-Type-Options'),'nosniff');
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()),method==='GET'?logo:Buffer.alloc(0));
+  }
+  assert.equal((await handle(make('/vsph-logo-email.png'),assetEnv,()=>assert.fail('must not contact origin'))).status,404);
 });

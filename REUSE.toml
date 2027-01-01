@@ -63,11 +63,13 @@ SPDX-License-Identifier = "LicenseRef-PaceWisdom-Trademark"
 
 # Existing VSPH vector artwork (unmodified), from the Leads project:
 # https://github.com/ThunderKhan/vsph-leads/tree/d6ce66494abba6b65b9b0e97e19ef551fdfae34c/frontend/public/branding
-# The source SVGs carry no affirmative copyright notice or general license.
+# The email PNG is the exact CRM VSPH logo blob d88b008537117a2fa899f610a5ba37d1691abbb4.
+# The source artwork carries no affirmative copyright notice or general license.
 [[annotations]]
 path = [
     "frontend/public/branding/vsph-logo.svg",
     "frontend/public/branding/vsph-mark.svg",
+    "frontend/public/branding/vsph-logo-email.png",
 ]
 SPDX-FileCopyrightText = "NOASSERTION"
 SPDX-License-Identifier = "LicenseRef-VSPH-Brand"

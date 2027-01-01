@@ -2,6 +2,9 @@ VSPH brand artwork
 
 The unchanged vector artwork in frontend/public/branding is sourced from
 ThunderKhan/vsph-leads, commit d6ce66494abba6b65b9b0e97e19ef551fdfae34c.
+The email PNG (frontend/public/branding/vsph-logo-email.png) is the unchanged
+frontend/public/vsph-logo-white.png from vsph-global/crm-vsph,
+Git blob d88b008537117a2fa899f610a5ba37d1691abbb4.
 The source files do not contain a copyright or general license notice.
 
 This notice records provenance. It grants no additional copyright or
