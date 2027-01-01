@@ -18,6 +18,7 @@ from drf_spectacular.utils import extend_schema, extend_schema_view, OpenApiPara
 from drf_spectacular.types import OpenApiTypes
 
 from accounts.models import User
+from lms_core.notification_emails import queue_batch_enrollment
 from accounts.views import _send_invite_link
 from rbac.models import Role
 from curriculum.models import Course, TaskSubmission, StudentNodeProgress, Node, Task
@@ -813,7 +814,7 @@ class BatchStudentViewSet(viewsets.ModelViewSet):
         
         # 3. Handle Batch Enrollment
         self._cleanup_batch_student_duplicates(target_batch, member)
-        batch_student, _ = BatchStudent.objects.update_or_create(
+        batch_student, enrollment_created = BatchStudent.objects.update_or_create(
             batch=target_batch,
             student=member,
             defaults={
@@ -822,33 +823,8 @@ class BatchStudentViewSet(viewsets.ModelViewSet):
             }
         )
 
-        # 4. Send Batch Enrollment confirmation email
-        try:
-            from lms_core.email_utils import render_branded_email, send_html_email_via_ses, build_frontend_url
-            subject = f"Assigned to batch: {target_batch.name}"
-            intro = f"You have been successfully assigned to the batch '{target_batch.name}' in the organization '{org.name}'."
-            
-            html_message = render_branded_email(
-                title="Batch Assignment Confirmation",
-                intro=intro,
-                cta_label="Open LMS",
-                cta_url=build_frontend_url("/lms/"),
-                recipient_email=user.email,
-                recipient_name=user.get_full_name() or user.email,
-                organization=org,
-                footer_note="If you have any questions, please contact your training coordinator."
-            )
-            
-            send_html_email_via_ses(
-                subject=subject,
-                text_body=intro,
-                html_body=html_message,
-                recipient_list=[user.email],
-                organization=org
-            )
-        except Exception:
-            # Prevent email errors from blocking database commits
-            pass
+        if enrollment_created:
+            queue_batch_enrollment(batch_student)
 
         return batch_student
 
@@ -1032,7 +1008,7 @@ class OrganizationStudentViewSet(viewsets.ModelViewSet):
                 # Deduplicate existing batch student records to ensure constraint is safe
                 _dedupe_batch_student_record(BatchStudent.objects, batch=batch, student=member)
                 
-                BatchStudent.objects.update_or_create(
+                enrollment, enrollment_created = BatchStudent.objects.update_or_create(
                     batch=batch,
                     student=member,
                     defaults={
@@ -1040,6 +1016,8 @@ class OrganizationStudentViewSet(viewsets.ModelViewSet):
                         "course": None, # Inherited from Batch
                     }
                 )
+                if enrollment_created:
+                    queue_batch_enrollment(enrollment)
         # Return list representation
         response_serializer = OrganizationStudentListSerializer(member, context=self.get_serializer_context())
         return Response(response_serializer.data, status=status.HTTP_201_CREATED)

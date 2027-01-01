@@ -3,6 +3,7 @@
 
 import re
 
+from django.db import transaction
 from django.utils.text import slugify
 from rest_framework import serializers
 from .models import Organization, OrganizationMember, Batch, BatchStudent, AuditLog
@@ -12,6 +13,7 @@ from .accounts import can_edit_shared_account, can_reinvite
 from accounts.validators import validate_non_dummy_email
 from rbac.models import Role
 from curriculum.models import Course
+from lms_core.notification_emails import queue_batch_change, queue_batch_enrollment
 
 USER_STATUS_HELP_TEXT = "User account status (pending, reinvited, active, inactive, expired, deleted)"
 
@@ -553,11 +555,18 @@ class BatchSerializer(serializers.ModelSerializer):
             batch.courses.set(courses)
         return batch
 
+    @transaction.atomic
     def update(self, instance, validated_data):
+        # Serialize updates so an unchanged/retried PATCH cannot emit notices.
+        instance = Batch.objects.select_for_update().get(pk=instance.pk)
+        old_dates = (instance.start_date, instance.end_date)
+        old_courses = set(instance.courses.values_list("pk", flat=True))
         courses = validated_data.pop("courses", None)
         batch = super().update(instance, validated_data)
         if courses is not None:
             batch.courses.set(courses)
+        added = set(batch.courses.values_list("pk", flat=True)) - old_courses
+        queue_batch_change(batch, old_dates, added)
         return batch
 
     def validate(self, data):
@@ -634,8 +643,9 @@ class BatchStudentSerializer(serializers.ModelSerializer):
             pass
         return data
 
+    @transaction.atomic
     def update(self, instance, validated_data):
-
+        instance = BatchStudent.objects.select_for_update().get(pk=instance.pk)
 
         # Extract user profile fields
         first_name = validated_data.pop('first_name', None)
@@ -664,8 +674,12 @@ class BatchStudentSerializer(serializers.ModelSerializer):
             user.save()
 
         # Ensure course remains None for students (Inheritance from Batch)
+        old_batch_id = instance.batch_id
         validated_data['course'] = None
-        return super().update(instance, validated_data)
+        updated = super().update(instance, validated_data)
+        if updated.batch_id != old_batch_id:
+            queue_batch_enrollment(updated)
+        return updated
 
     def get_course_detail(self, obj):
         if obj.course:
@@ -863,6 +877,7 @@ class OrganizationStudentListSerializer(serializers.ModelSerializer):
         except ValueError:
             return student_id_val
 
+    @transaction.atomic
     def update(self, instance, validated_data):
         # 1. Handle user profile updates (first_name, last_name, phone_number)
         user_data = validated_data.pop('user', None)
@@ -896,11 +911,13 @@ class OrganizationStudentListSerializer(serializers.ModelSerializer):
                 if 'course' in validated_data:
                     batch_student_defaults['course'] = validated_data.get('course')
 
-                BatchStudent.objects.update_or_create(
+                enrollment, enrollment_created = BatchStudent.objects.update_or_create(
                     batch=batch,
                     student=instance,
                     defaults=batch_student_defaults
                 )
+                if enrollment_created:
+                    queue_batch_enrollment(enrollment)
 
             instance.batches.set(new_batches)
         elif student_id_val is not None:

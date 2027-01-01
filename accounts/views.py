@@ -40,7 +40,6 @@ from lms_core.email_utils import (
     render_branded_email,
     render_resend_password_reset_email,
     send_html_email_via_ses,
-    send_welcome_email,
 )
 from accounts.authentication import PASSWORD_CHANGE_ONLY_CLAIM
 from accounts.credential_links import (
@@ -161,7 +160,9 @@ def _send_invite_link(user_email: str, organization=None, created_by=None):
         user.is_active = False
         user.save(update_fields=["last_invited_at", "status", "is_active"])
 
-    # Keep external email delivery outside the credential-row transaction.
+    # Release the issuer's row locks before delivery when called on its own.
+    # Single-user creation deliberately keeps its existing outer transaction
+    # so failed setup email delivery rolls back the new account and membership.
     # Both types of credential links use the shared password-setting screen.
     invite_link = f"{build_frontend_url('/lms/reset-password')}?{urlencode({'token': signed_value})}"
     organization_name = getattr(organization, "name", "") or "LMS"
@@ -169,16 +170,16 @@ def _send_invite_link(user_email: str, organization=None, created_by=None):
     text_message = (
         f"You've been invited to join {organization_name}. "
         f"Accept your invitation and set your password here: {invite_link}\n"
-        "This link will expire in 7 days."
+        "This link will expire in 7 days and can be used once."
     )
     html_message = render_branded_email(
-        title="You Have Been Invited",
+        title="Set up your LMS account",
         intro=(
             f"You have been invited to join {organization_name}. "
-            "Use the button below to activate your account and set your password. "
-            "This invitation link will expire in 7 days."
+            "Use the button below to choose your password and activate your account. "
+            "This invitation link will expire in 7 days and can be used once."
         ),
-        cta_label="Accept Invitation",
+        cta_label="Set password",
         cta_url=invite_link,
         recipient_email=user_email,
         organization=organization,
@@ -465,7 +466,7 @@ def _complete_credential_link(request, token: str, password: str, *, reset_endpo
                     status=status.HTTP_403_FORBIDDEN,
                 )
 
-            if user.must_change_password:
+            if link.invite is not None or user.must_change_password:
                 try:
                     validate_password(password, user)
                 except DjangoValidationError as exc:
@@ -775,36 +776,26 @@ class UserViewSet(
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        # A setup link is a bearer credential. Preserve the old single-account
+        # creation rule that disallows console/dummy credential delivery.
+        if (getattr(settings, "LMS_EMAIL_DISABLED", False)
+                or (getattr(settings, "LMS_EMAIL_PROVIDER", "") != "resend"
+                    and settings.EMAIL_BACKEND.endswith(("console.EmailBackend", "dummy.EmailBackend")))):
+            raise EmailDeliveryError()
         ensure_email_recipients([serializer.validated_data["email"]])
         with transaction.atomic():
+            # The invite serializer already creates a pending, inactive account
+            # with an unusable password. Do not generate or email a password.
             user = serializer.save()
             OrganizationMember.objects.create(
                 organization=organization, user=user, role=role
             )
-            # Generate a temporary password and flag for password change
-            import secrets
-            import string
-
-            temp_password = "".join(
-                secrets.choice(string.ascii_letters + string.digits)
-                for _ in range(12)
-            )
-            user.set_password(temp_password)
-            user.must_change_password = True
-            user.is_active = True
-            user.status = User.STATUS_ACTIVE
-            user.save(
-                update_fields=[
-                    "password",
-                    "must_change_password",
-                    "is_active",
-                    "status",
-                ]
-            )
             try:
-                send_welcome_email(user.email, temp_password, organization.name)
+                _send_invite_link(
+                    user.email, organization=organization, created_by=request.user
+                )
             except Exception:
-                logger.warning("LMS welcome email delivery was not accepted")
+                logger.warning("LMS account setup email delivery was not accepted")
                 raise EmailDeliveryError() from None
         user.refresh_from_db()
         return Response(

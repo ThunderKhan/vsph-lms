@@ -25,7 +25,7 @@ factory = APIRequestFactory()
 # Centralized test passwords to avoid hard-coded credential warnings
 DEFAULT_VAL = "password123"
 ADMIN_VAL = "adminpass"
-NEW_VAL = "newpassword"
+NEW_VAL = "Local-fixture-new-478!"
 WRONG_VAL = "wrongpassword"
 
 @pytest.mark.django_db
